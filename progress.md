@@ -12,6 +12,7 @@ Original prompt: would like to create a react-based web application that, while 
 - Mobile screenshot found empty-lane text clipping; fixed by collapsing empty lanes to one column.
 - Final build passed after mobile fix.
 - `npm run verify:gameplay` passed after mobile fix and refreshed desktop/mobile screenshots.
+- Adjusted Vite/base asset paths for subdirectory deployment. Source `index.html` no longer references `/src/main.tsx`; production builds default to relative URLs and support `VITE_BASE_PATH` for a known subdirectory.
 
 ## TODO
 - Optional next step: replace local AI with a persistent multiplayer match state once transport/storage requirements are chosen.

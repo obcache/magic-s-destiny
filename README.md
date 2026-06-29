@@ -20,6 +20,28 @@ npm run build
 npm start
 ```
 
+## Deploy Under A Subdirectory
+
+Build first, then upload the contents of `dist/` to the website subdirectory. Do not upload the repo root `index.html`; that file is for Vite development.
+
+```bash
+npm run build
+```
+
+The default build uses relative asset URLs, so it works from a path such as:
+
+```text
+https://example.com/astralrift/
+```
+
+If you prefer absolute URLs for a known subdirectory, build with:
+
+```bash
+$env:VITE_BASE_PATH="/astralrift/"; npm run build
+```
+
+Then upload only `dist/*` into that same `/astralrift/` directory.
+
 ## What Is Implemented
 
 - React + TypeScript frontend built with Vite.

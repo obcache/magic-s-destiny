@@ -1,14 +1,16 @@
 import type { CardDefinition, ClassDefinition, ClassId } from './types';
 
+const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+
 const art = {
-  arena: '/assets/art/cosmic-arena.png',
-  starforged: '/assets/art/starforged-arcanist.png',
-  broodmind: '/assets/art/nebula-broodmind.png',
-  corsair: '/assets/art/ion-corsair.png',
-  gravity: '/assets/art/gravity-lance.png',
-  aegis: '/assets/art/aegis-bloom.png',
-  spore: '/assets/art/spore-relay.png',
-  runner: '/assets/art/ion-runner.png',
+  arena: assetUrl('assets/art/cosmic-arena.png'),
+  starforged: assetUrl('assets/art/starforged-arcanist.png'),
+  broodmind: assetUrl('assets/art/nebula-broodmind.png'),
+  corsair: assetUrl('assets/art/ion-corsair.png'),
+  gravity: assetUrl('assets/art/gravity-lance.png'),
+  aegis: assetUrl('assets/art/aegis-bloom.png'),
+  spore: assetUrl('assets/art/spore-relay.png'),
+  runner: assetUrl('assets/art/ion-runner.png'),
 };
 
 export const arenaArt = art.arena;
