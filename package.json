@@ -11,7 +11,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "start": "node server/index.js",
     "typecheck": "tsc -b --noEmit",
-    "verify:gameplay": "node scripts/verify-gameplay.mjs"
+    "verify:gameplay": "node scripts/verify-gameplay.mjs",
+    "codex:chat:compact": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tools/project-mgmt/codex-chat-history.ps1 -Mode compact"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.0",

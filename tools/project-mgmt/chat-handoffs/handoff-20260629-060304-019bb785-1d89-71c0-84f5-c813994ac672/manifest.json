@@ -1,0 +1,52 @@
+﻿{
+    "generatedAtUtc":  "2026-06-29T11:03:32.7314112Z",
+    "sourcePath":  "C:\\Users\\Chris Cache\\.codex\\archived_sessions\\rollout-2026-01-13T07-21-53-019bb785-1d89-71c0-84f5-c813994ac672.jsonl",
+    "sessionId":  "019bb785-1d89-71c0-84f5-c813994ac672",
+    "threadName":  "",
+    "sizeBytes":  381206085,
+    "size":  "363.55 MB",
+    "maxChunkChars":  120000,
+    "tailMessages":  80,
+    "includeToolOutput":  false,
+    "includeEvents":  false,
+    "keepBoilerplate":  false,
+    "stats":  {
+                  "Lines":  28576,
+                  "JsonErrors":  0,
+                  "Entries":  5357,
+                  "MetaEntries":  5,
+                  "UserMessages":  812,
+                  "AssistantMessages":  1366,
+                  "ToolCalls":  3004,
+                  "ToolOutputs":  3003,
+                  "Events":  11967,
+                  "FirstTimestamp":  "2026-01-13T13:21:58.050Z",
+                  "LastTimestamp":  "2026-06-08T00:00:39.489Z",
+                  "SessionId":  "019bb785-1d89-71c0-84f5-c813994ac672",
+                  "Cwd":  "e:\\Production\\Coding\\vizmatic"
+              },
+    "files":  {
+                  "handoff":  "HANDOFF.md",
+                  "tail":  "tail.md",
+                  "instructions":  "compact-instructions.md",
+                  "chunks":  [
+                                 "chunks/chat-chunk-001.md",
+                                 "chunks/chat-chunk-002.md",
+                                 "chunks/chat-chunk-003.md",
+                                 "chunks/chat-chunk-004.md",
+                                 "chunks/chat-chunk-005.md",
+                                 "chunks/chat-chunk-006.md",
+                                 "chunks/chat-chunk-007.md",
+                                 "chunks/chat-chunk-008.md",
+                                 "chunks/chat-chunk-009.md",
+                                 "chunks/chat-chunk-010.md",
+                                 "chunks/chat-chunk-011.md",
+                                 "chunks/chat-chunk-012.md",
+                                 "chunks/chat-chunk-013.md",
+                                 "chunks/chat-chunk-014.md",
+                                 "chunks/chat-chunk-015.md",
+                                 "chunks/chat-chunk-016.md",
+                                 "chunks/chat-chunk-017.md"
+                             ]
+              }
+}
