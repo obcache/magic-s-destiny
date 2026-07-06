@@ -38,7 +38,18 @@ if (!snapshot?.game.player.hand.includes('Ion Runner')) {
   throw new Error('Could not draw Ion Runner after 10 attempts.');
 }
 
-await page.locator('button[aria-label="Play Ion Runner"]').first().click();
+const initialHandCards = snapshot.game.player.handCards;
+const playedCard = initialHandCards.find((card) => card.name === 'Ion Runner');
+if (!playedCard) throw new Error('Ion Runner was named in hand but missing from handCards state.');
+const retainedInstanceIds = initialHandCards
+  .filter((card) => card.instanceId !== playedCard.instanceId)
+  .map((card) => card.instanceId);
+const cardKinds = await page.locator('.hand-card .card-kind').allTextContents();
+if (cardKinds.length !== 5 || cardKinds.some((kind) => !['Unit', 'Ability'].includes(kind))) {
+  throw new Error(`Expected five visible Unit/Ability labels, got: ${cardKinds.join(', ')}`);
+}
+
+await page.locator('button[aria-label="Play unit Ion Runner"]').first().click();
 await page.waitForFunction(() => {
   const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
   return parsed.game?.player.board.some((unit) => unit.name === 'Ion Runner');
@@ -61,6 +72,26 @@ await page.waitForFunction(() => {
 snapshot = await state();
 if (snapshot.game.player.deckRefills < 2) {
   throw new Error('Expected player deck refill after enemy turn.');
+}
+if (snapshot.game.player.handCards.length !== 5) {
+  throw new Error(`Expected hand to refill to five cards, got ${snapshot.game.player.handCards.length}.`);
+}
+for (const instanceId of retainedInstanceIds) {
+  if (!snapshot.game.player.handCards.some((card) => card.instanceId === instanceId)) {
+    throw new Error(`Unused hand card ${instanceId} was replaced instead of retained.`);
+  }
+}
+if (snapshot.game.enemy.board.length === 0) {
+  throw new Error('Expected enemy units after the first AI turn for core-guard verification.');
+}
+await page.locator('button[aria-label="Select Ion Runner"]').first().click();
+const guardedCore = page.locator('button.core-panel').first();
+if (!(await guardedCore.isDisabled())) {
+  throw new Error('Enemy core remained directly attackable while guarded by units.');
+}
+const guardedLabel = await guardedCore.getAttribute('aria-label');
+if (!guardedLabel?.includes('guarded by units')) {
+  throw new Error(`Guarded core did not expose a clear accessible state: ${guardedLabel}`);
 }
 if (errors.length > 0) {
   throw new Error(`Browser errors: ${errors.join(' | ')}`);
@@ -93,6 +124,9 @@ console.log(
       enemyHp: snapshot.game.enemy.hp,
       playerDeckRefills: snapshot.game.player.deckRefills,
       enemyDeckRefills: snapshot.game.enemy.deckRefills,
+      retainedUnusedCards: retainedInstanceIds.length,
+      visibleCardKinds: cardKinds,
+      guardedCoreDisabled: true,
     },
     null,
     2,

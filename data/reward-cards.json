@@ -1,0 +1,856 @@
+[
+  {
+    "id": "solar-warden",
+    "classId": "starforged",
+    "name": "Solar Warden",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 2,
+    "attack": 2,
+    "guard": 4,
+    "artKey": "starforged",
+    "role": "core sentry",
+    "tags": ["unit", "shield"],
+    "text": "Deploy: add 2 shield to your core.",
+    "effects": [{ "type": "shield", "target": "ownCore", "amount": 2 }]
+  },
+  {
+    "id": "orbit-savant",
+    "classId": "starforged",
+    "name": "Orbit Savant",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 2,
+    "attack": 1,
+    "guard": 3,
+    "artKey": "starforged",
+    "role": "charge engine",
+    "tags": ["unit", "charge"],
+    "text": "Deploy: gain 1 charge this turn.",
+    "effects": [{ "type": "gainCharge", "amount": 1 }]
+  },
+  {
+    "id": "lattice-knight",
+    "classId": "starforged",
+    "name": "Lattice Knight",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 3,
+    "attack": 3,
+    "guard": 4,
+    "artKey": "starforged",
+    "role": "shield striker",
+    "tags": ["unit", "buff"],
+    "text": "Deploy: gain +1 strike, +1 guard, and add 1 core shield.",
+    "effects": [
+      { "type": "buffNewest", "attack": 1, "guard": 1 },
+      { "type": "shield", "target": "ownCore", "amount": 1 }
+    ]
+  },
+  {
+    "id": "halo-interdict",
+    "classId": "starforged",
+    "name": "Halo Interdict",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 2,
+    "artKey": "gravity",
+    "role": "tempo lock",
+    "tags": ["ability", "control"],
+    "text": "Suspend the strongest enemy unit for its next attack.",
+    "effects": [{ "type": "stunStrongest", "turns": 1 }]
+  },
+  {
+    "id": "eventide-mend",
+    "classId": "starforged",
+    "name": "Eventide Mend",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 2,
+    "artKey": "aegis",
+    "role": "core repair",
+    "tags": ["ability", "heal"],
+    "text": "Repair 4 core health.",
+    "effects": [{ "type": "heal", "amount": 4 }]
+  },
+  {
+    "id": "prism-bastion",
+    "classId": "starforged",
+    "name": "Prism Bastion",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 3,
+    "artKey": "aegis",
+    "role": "board armor",
+    "tags": ["ability", "shield"],
+    "text": "All allied units gain 2 guard.",
+    "effects": [{ "type": "shield", "target": "alliedBoard", "amount": 2 }]
+  },
+  {
+    "id": "comet-adjudicator",
+    "classId": "starforged",
+    "name": "Comet Adjudicator",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 4,
+    "attack": 4,
+    "guard": 4,
+    "artKey": "gravity",
+    "role": "breach unit",
+    "tags": ["unit", "strike"],
+    "text": "Deploy: deal 2 breach to the front enemy unit.",
+    "effects": [{ "type": "damage", "target": "enemyFront", "amount": 2 }]
+  },
+  {
+    "id": "radiant-equation",
+    "classId": "starforged",
+    "name": "Radiant Equation",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 4,
+    "artKey": "aegis",
+    "role": "formation buff",
+    "tags": ["ability", "buff"],
+    "text": "Allied units gain +1 strike and +2 guard.",
+    "effects": [{ "type": "buffAllies", "attack": 1, "guard": 2 }]
+  },
+  {
+    "id": "sunvault-archon",
+    "classId": "starforged",
+    "name": "Sunvault Archon",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 5,
+    "attack": 4,
+    "guard": 7,
+    "artKey": "starforged",
+    "role": "formation anchor",
+    "tags": ["unit", "shield", "buff"],
+    "text": "Deploy: add 4 core shield; allied units gain +1 strike and +1 guard.",
+    "effects": [
+      { "type": "shield", "target": "ownCore", "amount": 4 },
+      { "type": "buffAllies", "attack": 1, "guard": 1 }
+    ]
+  },
+  {
+    "id": "causality-adept",
+    "classId": "starforged",
+    "name": "Causality Adept",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 4,
+    "attack": 3,
+    "guard": 6,
+    "artKey": "starforged",
+    "role": "control anchor",
+    "tags": ["unit", "control"],
+    "text": "Deploy: suspend the strongest enemy unit and add 2 core shield.",
+    "effects": [
+      { "type": "stunStrongest", "turns": 1 },
+      { "type": "shield", "target": "ownCore", "amount": 2 }
+    ]
+  },
+  {
+    "id": "meridian-collapse",
+    "classId": "starforged",
+    "name": "Meridian Collapse",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "gravity",
+    "role": "exposure removal",
+    "tags": ["ability", "strike", "expose"],
+    "text": "Deal 6 breach to the strongest enemy unit and expose the enemy core.",
+    "effects": [
+      { "type": "damage", "target": "strongestEnemy", "amount": 6 },
+      { "type": "vulnerable", "amount": 1, "turns": 1 }
+    ]
+  },
+  {
+    "id": "crown-of-vectors",
+    "classId": "starforged",
+    "name": "Crown of Vectors",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 4,
+    "artKey": "gravity",
+    "role": "major formation",
+    "tags": ["ability", "buff"],
+    "text": "Allied units gain +2 strike and +2 guard.",
+    "effects": [{ "type": "buffAllies", "attack": 2, "guard": 2 }]
+  },
+  {
+    "id": "zero-hour-sanctuary",
+    "classId": "starforged",
+    "name": "Zero-Hour Sanctuary",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "aegis",
+    "role": "core reset",
+    "tags": ["ability", "shield", "heal"],
+    "text": "Add 8 core shield and repair 4 core health.",
+    "effects": [
+      { "type": "shield", "target": "ownCore", "amount": 8 },
+      { "type": "heal", "amount": 4 }
+    ]
+  },
+  {
+    "id": "astral-verdict",
+    "classId": "starforged",
+    "name": "Astral Verdict",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 6,
+    "artKey": "gravity",
+    "role": "heavy removal",
+    "tags": ["ability", "strike"],
+    "text": "Deal 8 breach to the front enemy unit, or its core if unguarded.",
+    "effects": [{ "type": "damage", "target": "enemyFront", "amount": 8 }]
+  },
+  {
+    "id": "helios-paragon",
+    "classId": "starforged",
+    "name": "Helios Paragon",
+    "rarity": "exotic",
+    "kind": "unit",
+    "cost": 7,
+    "attack": 7,
+    "guard": 9,
+    "artKey": "starforged",
+    "role": "shield commander",
+    "tags": ["unit", "shield", "buff"],
+    "text": "Deploy: add 6 core shield; allied units gain +2 strike and +2 guard.",
+    "effects": [
+      { "type": "shield", "target": "ownCore", "amount": 6 },
+      { "type": "buffAllies", "attack": 2, "guard": 2 }
+    ]
+  },
+  {
+    "id": "singularity-crown",
+    "classId": "starforged",
+    "name": "Singularity Crown",
+    "rarity": "exotic",
+    "kind": "ability",
+    "cost": 7,
+    "artKey": "gravity",
+    "role": "cataclysm",
+    "tags": ["ability", "strike", "expose"],
+    "text": "Deal 10 breach to the strongest enemy unit and expose its core for +2 breach.",
+    "effects": [
+      { "type": "damage", "target": "strongestEnemy", "amount": 10 },
+      { "type": "vulnerable", "amount": 2, "turns": 1 }
+    ]
+  },
+  {
+    "id": "infinite-aegis",
+    "classId": "starforged",
+    "name": "Infinite Aegis",
+    "rarity": "exotic",
+    "kind": "ability",
+    "cost": 6,
+    "artKey": "aegis",
+    "role": "perfect defense",
+    "tags": ["ability", "shield", "heal"],
+    "text": "Add 12 core shield and repair 6 core health.",
+    "effects": [
+      { "type": "shield", "target": "ownCore", "amount": 12 },
+      { "type": "heal", "amount": 6 }
+    ]
+  },
+  {
+    "id": "epoch-sovereign",
+    "classId": "starforged",
+    "name": "Epoch Sovereign",
+    "rarity": "exotic",
+    "kind": "unit",
+    "cost": 8,
+    "attack": 6,
+    "guard": 12,
+    "artKey": "starforged",
+    "role": "temporal apex",
+    "tags": ["unit", "control", "buff"],
+    "text": "Deploy: suspend the strongest enemy for two attacks; allies gain +2 strike and +3 guard.",
+    "effects": [
+      { "type": "stunStrongest", "turns": 2 },
+      { "type": "buffAllies", "attack": 2, "guard": 3 }
+    ]
+  },
+
+  {
+    "id": "mycelial-scout",
+    "classId": "broodmind",
+    "name": "Mycelial Scout",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 1,
+    "attack": 1,
+    "guard": 2,
+    "artKey": "spore",
+    "role": "charge sprout",
+    "tags": ["unit", "charge"],
+    "text": "Deploy: gain 1 charge this turn.",
+    "effects": [{ "type": "gainCharge", "amount": 1 }]
+  },
+  {
+    "id": "carrion-synapse",
+    "classId": "broodmind",
+    "name": "Carrion Synapse",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 2,
+    "attack": 2,
+    "guard": 3,
+    "artKey": "broodmind",
+    "role": "swarm seed",
+    "tags": ["unit", "summon"],
+    "text": "Deploy: create a 1 strike, 1 guard Synapse Mote.",
+    "effects": [{ "type": "summonShard", "name": "Synapse Mote", "attack": 1, "guard": 1, "artKey": "spore" }]
+  },
+  {
+    "id": "cluster-guardian",
+    "classId": "broodmind",
+    "name": "Cluster Guardian",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 3,
+    "attack": 2,
+    "guard": 5,
+    "artKey": "broodmind",
+    "role": "swarm armor",
+    "tags": ["unit", "shield"],
+    "text": "Deploy: allied units gain 1 guard.",
+    "effects": [{ "type": "shield", "target": "alliedBoard", "amount": 1 }]
+  },
+  {
+    "id": "mutagen-mist",
+    "classId": "broodmind",
+    "name": "Mutagen Mist",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 2,
+    "artKey": "spore",
+    "role": "attack decay",
+    "tags": ["ability", "debuff"],
+    "text": "Enemy units lose 2 strike on their next attack.",
+    "effects": [{ "type": "debuffEnemies", "attack": 2, "turns": 1 }]
+  },
+  {
+    "id": "brood-recall",
+    "classId": "broodmind",
+    "name": "Brood Recall",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 2,
+    "artKey": "spore",
+    "role": "repair swarm",
+    "tags": ["ability", "heal", "summon"],
+    "text": "Repair 4 core health and create a 1/1 Spore Mote.",
+    "effects": [
+      { "type": "heal", "amount": 4 },
+      { "type": "summonShard", "name": "Spore Mote", "attack": 1, "guard": 1, "artKey": "spore" }
+    ]
+  },
+  {
+    "id": "spore-surge",
+    "classId": "broodmind",
+    "name": "Spore Surge",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 3,
+    "artKey": "spore",
+    "role": "rapid swarm",
+    "tags": ["ability", "summon"],
+    "text": "Create two 1 strike, 2 guard Spore Motes.",
+    "effects": [
+      { "type": "summonShard", "name": "Spore Mote", "attack": 1, "guard": 2, "artKey": "spore" },
+      { "type": "summonShard", "name": "Spore Mote", "attack": 1, "guard": 2, "artKey": "spore" }
+    ]
+  },
+  {
+    "id": "chitin-choir",
+    "classId": "broodmind",
+    "name": "Chitin Choir",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 4,
+    "attack": 3,
+    "guard": 5,
+    "artKey": "broodmind",
+    "role": "swarm anthem",
+    "tags": ["unit", "buff"],
+    "text": "Deploy: allied units gain +1 strike and +1 guard.",
+    "effects": [{ "type": "buffAllies", "attack": 1, "guard": 1 }]
+  },
+  {
+    "id": "parasite-wave",
+    "classId": "broodmind",
+    "name": "Parasite Wave",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 4,
+    "artKey": "spore",
+    "role": "drain strike",
+    "tags": ["ability", "drain"],
+    "text": "Deal 4 breach to the strongest enemy unit and repair 2 core health.",
+    "effects": [
+      { "type": "damage", "target": "strongestEnemy", "amount": 4 },
+      { "type": "heal", "amount": 2 }
+    ]
+  },
+  {
+    "id": "worldseed-matron",
+    "classId": "broodmind",
+    "name": "Worldseed Matron",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 5,
+    "attack": 3,
+    "guard": 8,
+    "artKey": "broodmind",
+    "role": "swarm progenitor",
+    "tags": ["unit", "summon", "buff"],
+    "text": "Deploy: create two Motes; allied units gain +1 strike and +1 guard.",
+    "effects": [
+      { "type": "summonShard", "name": "Worldseed Mote", "attack": 1, "guard": 2, "artKey": "spore" },
+      { "type": "summonShard", "name": "Worldseed Mote", "attack": 1, "guard": 2, "artKey": "spore" },
+      { "type": "buffAllies", "attack": 1, "guard": 1 }
+    ]
+  },
+  {
+    "id": "hive-memory",
+    "classId": "broodmind",
+    "name": "Hive Memory",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 4,
+    "attack": 2,
+    "guard": 7,
+    "artKey": "broodmind",
+    "role": "resource organ",
+    "tags": ["unit", "charge", "heal"],
+    "text": "Deploy: gain 2 charge this turn and repair 3 core health.",
+    "effects": [
+      { "type": "gainCharge", "amount": 2 },
+      { "type": "heal", "amount": 3 }
+    ]
+  },
+  {
+    "id": "eclipse-carapace",
+    "classId": "broodmind",
+    "name": "Eclipse Carapace",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 4,
+    "artKey": "broodmind",
+    "role": "colony armor",
+    "tags": ["ability", "shield"],
+    "text": "Allied units gain 3 guard and your core gains 4 shield.",
+    "effects": [
+      { "type": "shield", "target": "alliedBoard", "amount": 3 },
+      { "type": "shield", "target": "ownCore", "amount": 4 }
+    ]
+  },
+  {
+    "id": "predator-signal",
+    "classId": "broodmind",
+    "name": "Predator Signal",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "spore",
+    "role": "hunt command",
+    "tags": ["ability", "debuff", "expose"],
+    "text": "Enemy units lose 2 strike for two attacks and their core becomes exposed.",
+    "effects": [
+      { "type": "debuffEnemies", "attack": 2, "turns": 2 },
+      { "type": "vulnerable", "amount": 1, "turns": 1 }
+    ]
+  },
+  {
+    "id": "extinction-chorus",
+    "classId": "broodmind",
+    "name": "Extinction Chorus",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 6,
+    "artKey": "spore",
+    "role": "consume and seed",
+    "tags": ["ability", "strike", "summon"],
+    "text": "Deal 7 breach to the strongest enemy and create two 1/1 Motes.",
+    "effects": [
+      { "type": "damage", "target": "strongestEnemy", "amount": 7 },
+      { "type": "summonShard", "name": "Ash Mote", "attack": 1, "guard": 1, "artKey": "spore" },
+      { "type": "summonShard", "name": "Ash Mote", "attack": 1, "guard": 1, "artKey": "spore" }
+    ]
+  },
+  {
+    "id": "nebula-devourer",
+    "classId": "broodmind",
+    "name": "Nebula Devourer",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 6,
+    "attack": 6,
+    "guard": 7,
+    "artKey": "broodmind",
+    "role": "drain predator",
+    "tags": ["unit", "drain"],
+    "text": "Deploy: deal 3 breach to the front enemy and repair 3 core health.",
+    "effects": [
+      { "type": "damage", "target": "enemyFront", "amount": 3 },
+      { "type": "heal", "amount": 3 }
+    ]
+  },
+  {
+    "id": "progenitor-nexus",
+    "classId": "broodmind",
+    "name": "Progenitor Nexus",
+    "rarity": "exotic",
+    "kind": "unit",
+    "cost": 7,
+    "attack": 5,
+    "guard": 10,
+    "artKey": "broodmind",
+    "role": "apex spawner",
+    "tags": ["unit", "summon"],
+    "text": "Deploy: create two 2 strike, 3 guard Progeny.",
+    "effects": [
+      { "type": "summonShard", "name": "Nexus Progeny", "attack": 2, "guard": 3, "artKey": "spore" },
+      { "type": "summonShard", "name": "Nexus Progeny", "attack": 2, "guard": 3, "artKey": "spore" }
+    ]
+  },
+  {
+    "id": "perfect-adaptation",
+    "classId": "broodmind",
+    "name": "Perfect Adaptation",
+    "rarity": "exotic",
+    "kind": "ability",
+    "cost": 6,
+    "artKey": "broodmind",
+    "role": "colony evolution",
+    "tags": ["ability", "buff", "heal"],
+    "text": "Allied units gain +3 strike and +3 guard; repair 5 core health.",
+    "effects": [
+      { "type": "buffAllies", "attack": 3, "guard": 3 },
+      { "type": "heal", "amount": 5 }
+    ]
+  },
+  {
+    "id": "black-spore-event",
+    "classId": "broodmind",
+    "name": "Black Spore Event",
+    "rarity": "exotic",
+    "kind": "ability",
+    "cost": 7,
+    "artKey": "spore",
+    "role": "battlefield bloom",
+    "tags": ["ability", "debuff", "summon"],
+    "text": "Enemy units lose 4 strike for two attacks; create three 2/2 Dark Motes.",
+    "effects": [
+      { "type": "debuffEnemies", "attack": 4, "turns": 2 },
+      { "type": "summonShard", "name": "Dark Mote", "attack": 2, "guard": 2, "artKey": "spore" },
+      { "type": "summonShard", "name": "Dark Mote", "attack": 2, "guard": 2, "artKey": "spore" },
+      { "type": "summonShard", "name": "Dark Mote", "attack": 2, "guard": 2, "artKey": "spore" }
+    ]
+  },
+  {
+    "id": "omnivore-prime",
+    "classId": "broodmind",
+    "name": "Omnivore Prime",
+    "rarity": "exotic",
+    "kind": "unit",
+    "cost": 8,
+    "attack": 8,
+    "guard": 9,
+    "artKey": "broodmind",
+    "role": "apex drain",
+    "tags": ["unit", "drain", "strike"],
+    "text": "Deploy: deal 5 breach to the strongest enemy and repair 5 core health.",
+    "effects": [
+      { "type": "damage", "target": "strongestEnemy", "amount": 5 },
+      { "type": "heal", "amount": 5 }
+    ]
+  },
+
+  {
+    "id": "flux-skirmisher",
+    "classId": "corsair",
+    "name": "Flux Skirmisher",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 1,
+    "attack": 2,
+    "guard": 1,
+    "rush": true,
+    "artKey": "runner",
+    "role": "rush pressure",
+    "tags": ["unit", "rush"],
+    "text": "Can attack the turn it deploys.",
+    "effects": []
+  },
+  {
+    "id": "phase-thief",
+    "classId": "corsair",
+    "name": "Phase Thief",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 2,
+    "attack": 2,
+    "guard": 2,
+    "artKey": "corsair",
+    "role": "charge exposure",
+    "tags": ["unit", "charge", "expose"],
+    "text": "Deploy: gain 1 charge and expose the enemy core.",
+    "effects": [
+      { "type": "gainCharge", "amount": 1 },
+      { "type": "vulnerable", "amount": 1, "turns": 1 }
+    ]
+  },
+  {
+    "id": "capacitor-gambit",
+    "classId": "corsair",
+    "name": "Capacitor Gambit",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 1,
+    "artKey": "runner",
+    "role": "charge spike",
+    "tags": ["ability", "charge"],
+    "text": "Gain 2 charge this turn.",
+    "effects": [{ "type": "gainCharge", "amount": 2 }]
+  },
+  {
+    "id": "vector-ambush",
+    "classId": "corsair",
+    "name": "Vector Ambush",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 2,
+    "artKey": "gravity",
+    "role": "quick removal",
+    "tags": ["ability", "strike"],
+    "text": "Deal 3 breach to the front enemy unit.",
+    "effects": [{ "type": "damage", "target": "enemyFront", "amount": 3 }]
+  },
+  {
+    "id": "afterimage-pilot",
+    "classId": "corsair",
+    "name": "Afterimage Pilot",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 3,
+    "attack": 3,
+    "guard": 2,
+    "rush": true,
+    "artKey": "runner",
+    "role": "shielded rush",
+    "tags": ["unit", "rush", "shield"],
+    "text": "Can attack immediately. Deploy: add 2 core shield.",
+    "effects": [{ "type": "shield", "target": "ownCore", "amount": 2 }]
+  },
+  {
+    "id": "rail-jammer",
+    "classId": "corsair",
+    "name": "Rail Jammer",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 3,
+    "artKey": "gravity",
+    "role": "tempo breach",
+    "tags": ["ability", "control", "expose"],
+    "text": "Suspend the strongest enemy and expose its core.",
+    "effects": [
+      { "type": "stunStrongest", "turns": 1 },
+      { "type": "vulnerable", "amount": 1, "turns": 1 }
+    ]
+  },
+  {
+    "id": "drift-captain",
+    "classId": "corsair",
+    "name": "Drift Captain",
+    "rarity": "rare",
+    "kind": "unit",
+    "cost": 4,
+    "attack": 4,
+    "guard": 4,
+    "artKey": "corsair",
+    "role": "strike leader",
+    "tags": ["unit", "buff"],
+    "text": "Deploy: allied units gain +1 strike.",
+    "effects": [{ "type": "buffAllies", "attack": 1, "guard": 0 }]
+  },
+  {
+    "id": "kinetic-overrun",
+    "classId": "corsair",
+    "name": "Kinetic Overrun",
+    "rarity": "rare",
+    "kind": "ability",
+    "cost": 4,
+    "artKey": "runner",
+    "role": "attack wave",
+    "tags": ["ability", "buff"],
+    "text": "Allied units gain +2 strike and +1 guard.",
+    "effects": [{ "type": "buffAllies", "attack": 2, "guard": 1 }]
+  },
+  {
+    "id": "voidwake-captain",
+    "classId": "corsair",
+    "name": "Voidwake Captain",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 5,
+    "attack": 5,
+    "guard": 5,
+    "rush": true,
+    "artKey": "corsair",
+    "role": "exposure rush",
+    "tags": ["unit", "rush", "expose"],
+    "text": "Can attack immediately. Deploy: expose the enemy core.",
+    "effects": [{ "type": "vulnerable", "amount": 1, "turns": 1 }]
+  },
+  {
+    "id": "stormglass-raider",
+    "classId": "corsair",
+    "name": "Stormglass Raider",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 4,
+    "attack": 4,
+    "guard": 3,
+    "rush": true,
+    "artKey": "runner",
+    "role": "breach rush",
+    "tags": ["unit", "rush", "strike"],
+    "text": "Can attack immediately. Deploy: deal 2 breach to the front enemy.",
+    "effects": [{ "type": "damage", "target": "enemyFront", "amount": 2 }]
+  },
+  {
+    "id": "dead-reckoning",
+    "classId": "corsair",
+    "name": "Dead Reckoning",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "gravity",
+    "role": "precision removal",
+    "tags": ["ability", "strike"],
+    "text": "Deal 7 breach to the strongest enemy unit.",
+    "effects": [{ "type": "damage", "target": "strongestEnemy", "amount": 7 }]
+  },
+  {
+    "id": "redline-protocol",
+    "classId": "corsair",
+    "name": "Redline Protocol",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 4,
+    "artKey": "runner",
+    "role": "burst engine",
+    "tags": ["ability", "charge", "buff"],
+    "text": "Gain 3 charge this turn; allied units gain +2 strike.",
+    "effects": [
+      { "type": "gainCharge", "amount": 3 },
+      { "type": "buffAllies", "attack": 2, "guard": 0 }
+    ]
+  },
+  {
+    "id": "phase-lock-arsenal",
+    "classId": "corsair",
+    "name": "Phase-Lock Arsenal",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "gravity",
+    "role": "control strike",
+    "tags": ["ability", "control", "strike"],
+    "text": "Suspend the strongest enemy for two attacks and deal it 4 breach.",
+    "effects": [
+      { "type": "stunStrongest", "turns": 2 },
+      { "type": "damage", "target": "strongestEnemy", "amount": 4 }
+    ]
+  },
+  {
+    "id": "nova-privateer",
+    "classId": "corsair",
+    "name": "Nova Privateer",
+    "rarity": "legendary",
+    "kind": "unit",
+    "cost": 6,
+    "attack": 6,
+    "guard": 5,
+    "rush": true,
+    "artKey": "corsair",
+    "role": "shielded finisher",
+    "tags": ["unit", "rush", "shield"],
+    "text": "Can attack immediately. Deploy: add 3 core shield.",
+    "effects": [{ "type": "shield", "target": "ownCore", "amount": 3 }]
+  },
+  {
+    "id": "starbreaker-ace",
+    "classId": "corsair",
+    "name": "Starbreaker Ace",
+    "rarity": "exotic",
+    "kind": "unit",
+    "cost": 7,
+    "attack": 8,
+    "guard": 6,
+    "rush": true,
+    "artKey": "corsair",
+    "role": "apex rush",
+    "tags": ["unit", "rush", "expose"],
+    "text": "Can attack immediately. Deploy: expose the enemy core for +2 breach.",
+    "effects": [{ "type": "vulnerable", "amount": 2, "turns": 1 }]
+  },
+  {
+    "id": "impossible-vector",
+    "classId": "corsair",
+    "name": "Impossible Vector",
+    "rarity": "exotic",
+    "kind": "ability",
+    "cost": 6,
+    "artKey": "runner",
+    "role": "perfect burst",
+    "tags": ["ability", "buff", "charge"],
+    "text": "Allied units gain +4 strike and +1 guard; gain 2 charge this turn.",
+    "effects": [
+      { "type": "buffAllies", "attack": 4, "guard": 1 },
+      { "type": "gainCharge", "amount": 2 }
+    ]
+  },
+  {
+    "id": "event-horizon-heist",
+    "classId": "corsair",
+    "name": "Event Horizon Heist",
+    "rarity": "exotic",
+    "kind": "ability",
+    "cost": 7,
+    "artKey": "gravity",
+    "role": "apex theft",
+    "tags": ["ability", "strike", "charge"],
+    "text": "Deal 9 breach to the strongest enemy unit and gain 3 charge this turn.",
+    "effects": [
+      { "type": "damage", "target": "strongestEnemy", "amount": 9 },
+      { "type": "gainCharge", "amount": 3 }
+    ]
+  },
+  {
+    "id": "last-light-flagship",
+    "classId": "corsair",
+    "name": "Last-Light Flagship",
+    "rarity": "exotic",
+    "kind": "unit",
+    "cost": 8,
+    "attack": 9,
+    "guard": 9,
+    "rush": true,
+    "artKey": "corsair",
+    "role": "fleet apex",
+    "tags": ["unit", "rush", "buff", "shield"],
+    "text": "Rush. Deploy: allied units gain +2 strike and +2 guard; add 4 core shield.",
+    "effects": [
+      { "type": "buffAllies", "attack": 2, "guard": 2 },
+      { "type": "shield", "target": "ownCore", "amount": 4 }
+    ]
+  }
+]

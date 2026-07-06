@@ -1,4 +1,4 @@
-import { cardById, classById } from './catalog';
+import { cardById, classById, defaultDeckForClass } from './catalog';
 import type { CardDefinition, ClassId, CombatantState, GameState, HandCard, Side, UnitInstance } from './types';
 
 const handSize = 5;
@@ -18,15 +18,22 @@ export function unitPower(unit: UnitInstance) {
   return Math.max(0, unit.attack - (unit.jamTurns > 0 ? unit.attackPenalty : 0));
 }
 
-export function drawClassHand(classId: ClassId): HandCard[] {
-  const pool = classById[classId].pool.flatMap((entry) => Array.from({ length: entry.count }, () => entry.cardId));
-  return Array.from({ length: handSize }, () => {
+export function drawClassHand(
+  classId: ClassId,
+  deckCardIds = defaultDeckForClass(classId),
+  count = handSize,
+): HandCard[] {
+  const validDeck = deckCardIds.filter((cardId) => cardById[cardId]?.classId === classId);
+  const pool = validDeck.length > 0 ? validDeck : defaultDeckForClass(classId);
+  return Array.from({ length: Math.max(0, count) }, () => {
     const cardId = pool[Math.floor(Math.random() * pool.length)];
     return { instanceId: token(cardId), cardId };
   });
 }
 
-function createCombatant(side: Side, name: string, classId: ClassId): CombatantState {
+function createCombatant(side: Side, name: string, classId: ClassId, deckCardIds?: string[]): CombatantState {
+  const validDeck = deckCardIds?.filter((cardId) => cardById[cardId]?.classId === classId);
+  const activeDeck = validDeck?.length ? validDeck : defaultDeckForClass(classId);
   return {
     side,
     name,
@@ -35,7 +42,8 @@ function createCombatant(side: Side, name: string, classId: ClassId): CombatantS
     shield: 0,
     charge: 2,
     maxCharge: 2,
-    hand: drawClassHand(classId),
+    deckCardIds: activeDeck,
+    hand: drawClassHand(classId, activeDeck),
     board: [],
     deckRefills: 1,
     status: {
@@ -50,19 +58,21 @@ export function createGame(
   enemyClassId: ClassId,
   playerName = 'You',
   enemyName = 'Rift Echo',
+  playerDeckCardIds?: string[],
+  enemyDeckCardIds?: string[],
 ): GameState {
   return {
     id: token('match'),
     turn: 'player',
     round: 1,
-    player: createCombatant('player', playerName, playerClassId),
-    enemy: createCombatant('enemy', enemyName, enemyClassId),
+    player: createCombatant('player', playerName, playerClassId, playerDeckCardIds),
+    enemy: createCombatant('enemy', enemyName, enemyClassId, enemyDeckCardIds),
     selectedAttackerId: null,
     winner: null,
     log: [
       `${playerName} enters as ${classById[playerClassId].name}.`,
       `${enemyName} answers as ${classById[enemyClassId].name}.`,
-      'Rule shift: each turn redraws a fresh five-card class hand from the full class pool.',
+      'Rule shift: each turn refills open hand slots to five; unused cards remain in hand.',
     ],
   };
 }
@@ -94,6 +104,7 @@ function makeUnit(card: CardDefinition): UnitInstance {
     attackPenalty: 0,
     stunTurns: 0,
     tags: card.tags,
+    rarity: card.rarity,
   };
 }
 
@@ -112,6 +123,7 @@ function makeShard(name: string, attack: number, guard: number, art: string): Un
     attackPenalty: 0,
     stunTurns: 0,
     tags: ['unit', 'created'],
+    rarity: 'standard',
   };
 }
 
@@ -141,6 +153,14 @@ function strongestUnit(combatant: CombatantState) {
 
 function frontUnit(combatant: CombatantState) {
   return combatant.board[0];
+}
+
+export function coreIsExposed(combatant: CombatantState) {
+  return combatant.status.vulnerableTurns > 0;
+}
+
+export function coreIsAttackable(combatant: CombatantState) {
+  return combatant.board.length === 0 || coreIsExposed(combatant);
 }
 
 function applyEffects(state: GameState, side: Side, card: CardDefinition, newestUnit?: UnitInstance) {
@@ -234,7 +254,7 @@ function applyEffects(state: GameState, side: Side, card: CardDefinition, newest
     if (effect.type === 'vulnerable') {
       opponent.status.vulnerableAmount = Math.max(opponent.status.vulnerableAmount, effect.amount);
       opponent.status.vulnerableTurns = Math.max(opponent.status.vulnerableTurns, effect.turns);
-      addLog(state, `${card.name} exposes ${opponent.name}'s core.`);
+      addLog(state, `${card.name} exposes ${opponent.name}'s core; units can no longer intercept attacks.`);
     }
   }
 }
@@ -298,8 +318,11 @@ function beginTurn(state: GameState, side: Side) {
   const current = actor(state, side);
   current.maxCharge = Math.min(maxCharge, current.maxCharge + 1);
   current.charge = current.maxCharge;
-  current.hand = drawClassHand(current.classId);
-  current.deckRefills += 1;
+  const openSlots = Math.max(0, handSize - current.hand.length);
+  if (openSlots > 0) {
+    current.hand = [...current.hand, ...drawClassHand(current.classId, current.deckCardIds, openSlots)];
+    current.deckRefills += 1;
+  }
   current.board.forEach((unit) => {
     if (unit.stunTurns > 0) {
       unit.canAttack = false;
@@ -308,14 +331,19 @@ function beginTurn(state: GameState, side: Side) {
       unit.canAttack = true;
     }
   });
-  addLog(state, `${current.name} refills a fresh class hand.`);
+  addLog(
+    state,
+    openSlots > 0
+      ? `${current.name} refills ${openSlots} open hand slot${openSlots === 1 ? '' : 's'}.`
+      : `${current.name} keeps a full hand.`,
+  );
 }
 
 export function attackCore(state: GameState): GameState {
   if (state.turn !== 'player' || state.winner || !state.selectedAttackerId) return state;
   const next = clone(state);
   const attacker = next.player.board.find((unit) => unit.uid === next.selectedAttackerId);
-  if (!attacker || !attacker.canAttack) return state;
+  if (!attacker || !attacker.canAttack || !coreIsAttackable(next.enemy)) return state;
   attacker.canAttack = false;
   damageCore(next, next.enemy, unitPower(attacker), attacker.name);
   next.selectedAttackerId = null;
@@ -388,7 +416,7 @@ export function runEnemyTurn(state: GameState): GameState {
     const active = next.enemy.board.find((unit) => unit.uid === attacker.uid);
     if (!active || !active.canAttack || active.stunTurns > 0 || unitPower(active) <= 0) continue;
     active.canAttack = false;
-    const target = frontUnit(next.player);
+    const target = coreIsAttackable(next.player) ? undefined : frontUnit(next.player);
     if (target) {
       const attackDamage = unitPower(active);
       const counterDamage = unitPower(target);
@@ -433,9 +461,16 @@ function summarizeCombatant(combatant: CombatantState) {
     shield: combatant.shield,
     charge: combatant.charge,
     maxCharge: combatant.maxCharge,
+    deckSize: combatant.deckCardIds.length,
     deckRefills: combatant.deckRefills,
     vulnerable: combatant.status,
     hand: combatant.hand.map((handCard) => cardById[handCard.cardId].name),
+    handCards: combatant.hand.map((handCard) => ({
+      instanceId: handCard.instanceId,
+      name: cardById[handCard.cardId].name,
+      kind: cardById[handCard.cardId].kind,
+    })),
+    coreAttackable: coreIsAttackable(combatant),
     board: combatant.board.map((unit) => ({
       uid: unit.uid,
       name: unit.name,
@@ -445,6 +480,7 @@ function summarizeCombatant(combatant: CombatantState) {
       canAttack: unit.canAttack,
       jamTurns: unit.jamTurns,
       stunTurns: unit.stunTurns,
+      rarity: unit.rarity,
     })),
   };
 }

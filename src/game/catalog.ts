@@ -1,6 +1,7 @@
-import type { CardDefinition, ClassDefinition, ClassId } from './types';
+import rewardCardData from '../../data/reward-cards.json';
+import type { CardDefinition, CardEffect, ClassDefinition, ClassId } from './types';
 
-const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+const assetUrl = (path: string) => `${import.meta.env?.BASE_URL ?? './'}${path}`;
 
 const art = {
   arena: assetUrl('assets/art/cosmic-arena.png'),
@@ -14,8 +15,9 @@ const art = {
 };
 
 export const arenaArt = art.arena;
+export const defaultGuestAvatar = art.corsair;
 
-export const cards: CardDefinition[] = [
+const standardCards: Array<Omit<CardDefinition, 'rarity'>> = [
   {
     id: 'nova-apprentice',
     classId: 'starforged',
@@ -34,11 +36,11 @@ export const cards: CardDefinition[] = [
     id: 'gravity-lance',
     classId: 'starforged',
     name: 'Gravity Lance',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 3,
     art: art.gravity,
     role: 'removal',
-    tags: ['tactic', 'strike'],
+    tags: ['ability', 'strike'],
     text: 'Deal 4 breach to the front enemy unit, or the core if no unit stands.',
     effects: [{ type: 'damage', target: 'enemyFront', amount: 4 }],
   },
@@ -46,11 +48,11 @@ export const cards: CardDefinition[] = [
     id: 'aegis-bloom',
     classId: 'starforged',
     name: 'Aegis Bloom',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 2,
     art: art.aegis,
     role: 'defense',
-    tags: ['tactic', 'shield'],
+    tags: ['ability', 'shield'],
     text: 'Add 5 shield to your core.',
     effects: [{ type: 'shield', target: 'ownCore', amount: 5 }],
   },
@@ -72,11 +74,11 @@ export const cards: CardDefinition[] = [
     id: 'chrono-suture',
     classId: 'starforged',
     name: 'Chrono Suture',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 3,
     art: art.aegis,
     role: 'tempo heal',
-    tags: ['tactic', 'control'],
+    tags: ['ability', 'control'],
     text: 'Repair 3 core health and suspend the strongest enemy unit.',
     effects: [
       { type: 'heal', amount: 3 },
@@ -87,12 +89,12 @@ export const cards: CardDefinition[] = [
     id: 'stellar-choir',
     classId: 'starforged',
     name: 'Stellar Choir',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 5,
     art: art.gravity,
     role: 'finisher',
-    tags: ['tactic', 'buff'],
-    text: 'Your units gain +2 strike and +1 guard. Enemy core becomes exposed.',
+    tags: ['ability', 'buff'],
+    text: 'Your units gain +2 strike and +1 guard. Expose the enemy core so attacks bypass units.',
     effects: [
       { type: 'buffAllies', attack: 2, guard: 1 },
       { type: 'vulnerable', amount: 1, turns: 1 },
@@ -130,11 +132,11 @@ export const cards: CardDefinition[] = [
     id: 'neural-fog',
     classId: 'broodmind',
     name: 'Neural Fog',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 2,
     art: art.spore,
     role: 'debuff',
-    tags: ['tactic', 'debuff'],
+    tags: ['ability', 'debuff'],
     text: 'Enemy units lose 2 strike on their next attack. Add 2 shield.',
     effects: [
       { type: 'debuffEnemies', attack: 2, turns: 1 },
@@ -145,11 +147,11 @@ export const cards: CardDefinition[] = [
     id: 'brood-bloom',
     classId: 'broodmind',
     name: 'Brood Bloom',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 3,
     art: art.spore,
     role: 'swarm',
-    tags: ['tactic', 'summon'],
+    tags: ['ability', 'summon'],
     text: 'Create two 1 strike, 1 guard Spore Shards.',
     effects: [
       { type: 'summonShard', name: 'Spore Shard', attack: 1, guard: 1, art: art.spore },
@@ -174,11 +176,11 @@ export const cards: CardDefinition[] = [
     id: 'void-parasite',
     classId: 'broodmind',
     name: 'Void Parasite',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 4,
     art: art.spore,
     role: 'drain',
-    tags: ['tactic', 'drain'],
+    tags: ['ability', 'drain'],
     text: 'Deal 3 breach to the strongest enemy unit and repair 3 core health.',
     effects: [
       { type: 'damage', target: 'strongestEnemy', amount: 3 },
@@ -211,18 +213,18 @@ export const cards: CardDefinition[] = [
     art: art.corsair,
     role: 'expose',
     tags: ['unit', 'expose'],
-    text: 'Deploy: enemy core takes +1 breach from each hit this round.',
+    text: 'Deploy: expose the enemy core; attacks bypass units and deal +1 breach this round.',
     effects: [{ type: 'vulnerable', amount: 1, turns: 1 }],
   },
   {
     id: 'slipstream-feint',
     classId: 'corsair',
     name: 'Slipstream Feint',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 2,
     art: art.runner,
     role: 'tempo defense',
-    tags: ['tactic', 'charge'],
+    tags: ['ability', 'charge'],
     text: 'Gain 2 charge this turn and add 2 shield.',
     effects: [
       { type: 'gainCharge', amount: 2 },
@@ -233,11 +235,11 @@ export const cards: CardDefinition[] = [
     id: 'plasma-duel',
     classId: 'corsair',
     name: 'Plasma Duel',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 3,
     art: art.gravity,
     role: 'removal',
-    tags: ['tactic', 'strike'],
+    tags: ['ability', 'strike'],
     text: 'Deal 5 breach to the strongest enemy unit.',
     effects: [{ type: 'damage', target: 'strongestEnemy', amount: 5 }],
   },
@@ -245,11 +247,11 @@ export const cards: CardDefinition[] = [
     id: 'overclock-wing',
     classId: 'corsair',
     name: 'Overclock Wing',
-    kind: 'tactic',
+    kind: 'ability',
     cost: 3,
     art: art.runner,
     role: 'burst',
-    tags: ['tactic', 'buff'],
+    tags: ['ability', 'buff'],
     text: 'Your units gain +2 strike this round and +1 guard.',
     effects: [{ type: 'buffAllies', attack: 2, guard: 1 }],
   },
@@ -268,6 +270,30 @@ export const cards: CardDefinition[] = [
     text: 'Can attack the turn it deploys.',
     effects: [],
   },
+];
+
+type SummonEffect = Extract<CardEffect, { type: 'summonShard' }>;
+type RewardEffect = Exclude<CardEffect, SummonEffect> | (Omit<SummonEffect, 'art'> & { artKey: keyof typeof art });
+type RewardCardRecord = Omit<CardDefinition, 'art' | 'effects'> & {
+  artKey: keyof typeof art;
+  effects: RewardEffect[];
+};
+
+export const rewardCards: CardDefinition[] = (rewardCardData as RewardCardRecord[]).map(
+  ({ artKey, effects, ...card }) => ({
+    ...card,
+    art: `/assets/art/rewards/${card.id}.webp`,
+    effects: effects.map((effect) => {
+      if (effect.type !== 'summonShard') return effect;
+      const { artKey: summonArtKey, ...summonEffect } = effect;
+      return { ...summonEffect, art: art[summonArtKey] };
+    }) as CardEffect[],
+  }),
+);
+
+export const cards: CardDefinition[] = [
+  ...standardCards.map((card) => ({ ...card, rarity: 'standard' as const })),
+  ...rewardCards,
 ];
 
 export const cardById = Object.fromEntries(cards.map((card) => [card.id, card])) as Record<string, CardDefinition>;
@@ -333,3 +359,7 @@ export const classById = Object.fromEntries(classes.map((classDef) => [classDef.
   ClassId,
   ClassDefinition
 >;
+
+export function defaultDeckForClass(classId: ClassId) {
+  return classById[classId].pool.flatMap((entry) => Array.from({ length: entry.count }, () => entry.cardId));
+}

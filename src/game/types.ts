@@ -1,6 +1,7 @@
 export type ClassId = 'starforged' | 'broodmind' | 'corsair';
 export type Side = 'player' | 'enemy';
-export type CardKind = 'unit' | 'tactic';
+export type CardKind = 'unit' | 'ability';
+export type CardRarity = 'standard' | 'rare' | 'legendary' | 'exotic';
 
 export interface PoolEntry {
   cardId: string;
@@ -23,6 +24,7 @@ export interface CardDefinition {
   classId: ClassId;
   name: string;
   kind: CardKind;
+  rarity: CardRarity;
   cost: number;
   art: string;
   role: string;
@@ -65,6 +67,7 @@ export interface UnitInstance {
   attackPenalty: number;
   stunTurns: number;
   tags: string[];
+  rarity: CardRarity;
 }
 
 export interface CombatantState {
@@ -75,6 +78,7 @@ export interface CombatantState {
   shield: number;
   charge: number;
   maxCharge: number;
+  deckCardIds: string[];
   hand: HandCard[];
   board: UnitInstance[];
   deckRefills: number;

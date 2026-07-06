@@ -6,18 +6,26 @@
   "scripts": {
     "dev": "concurrently \"npm:dev:client\" \"npm:dev:server\"",
     "dev:client": "vite --host 127.0.0.1",
-    "dev:server": "node server/index.js",
+    "dev:server": "node --env-file-if-exists=.env server/index.js",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "start": "node server/index.js",
+    "start": "node --env-file-if-exists=.env server/index.js",
     "typecheck": "tsc -b --noEmit",
+    "verify:account": "node scripts/verify-account.mjs",
     "verify:gameplay": "node scripts/verify-gameplay.mjs",
+    "verify:rules": "tsx scripts/verify-game-rules.ts",
+    "verify:google": "node scripts/verify-google-account.mjs",
+    "verify:google-ui": "node scripts/verify-google-ui.mjs",
+    "verify:profile-ui": "node scripts/verify-profile-ui.mjs",
+    "verify:quest-notification": "node scripts/verify-quest-notification.mjs",
     "codex:chat:compact": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tools/project-mgmt/codex-chat-history.ps1 -Mode compact"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.0",
+    "better-sqlite3": "^12.11.1",
     "cors": "^2.8.5",
     "express": "^5.1.0",
+    "google-auth-library": "^10.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
@@ -27,6 +35,7 @@
     "@types/react-dom": "^19.1.0",
     "concurrently": "^9.2.0",
     "playwright": "^1.61.0",
+    "tsx": "^4.21.0",
     "typescript": "^5.8.3",
     "vite": "^7.0.0"
   }

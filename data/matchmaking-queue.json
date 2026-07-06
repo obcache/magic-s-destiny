@@ -1,4 +1,11 @@
 {
-  "players": [],
+  "players": [
+    {
+      "playerId": "977910f8-5f48-4880-813f-010a903a6a27",
+      "playerName": "blue",
+      "classId": "starforged",
+      "joinedAt": "2026-07-06T07:01:28.590Z"
+    }
+  ],
   "matches": []
 }
