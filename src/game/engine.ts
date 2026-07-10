@@ -57,7 +57,7 @@ export function createGame(
   playerClassId: ClassId,
   enemyClassId: ClassId,
   playerName = 'You',
-  enemyName = 'Rift Echo',
+  enemyName = 'Parallax Echo',
   playerDeckCardIds?: string[],
   enemyDeckCardIds?: string[],
 ): GameState {
@@ -241,6 +241,10 @@ function applyEffects(state: GameState, side: Side, card: CardDefinition, newest
       addLog(state, `${card.name} restores ${effect.amount} charge this turn.`);
     }
 
+    if (effect.type === 'redrawHand') {
+      redrawHand(state, current, card, effect.count ?? handSize);
+    }
+
     if (effect.type === 'summonShard') {
       if (current.board.length < maxBoard) {
         const shard = makeShard(effect.name, effect.attack, effect.guard, effect.art);
@@ -264,14 +268,28 @@ function checkWinner(state: GameState) {
   if (state.enemy.hp <= 0) state.winner = 'player';
 }
 
-function playCardForSide(state: GameState, side: Side, instanceId: string) {
+function redrawHand(state: GameState, combatant: CombatantState, card: CardDefinition, count = handSize) {
+  const discarded = combatant.hand.length;
+  combatant.hand = drawClassHand(combatant.classId, combatant.deckCardIds, count);
+  combatant.deckRefills += 1;
+  addLog(
+    state,
+    `${card.name} burns ${discarded} card${discarded === 1 ? '' : 's'} and redraws ${combatant.hand.length}.`,
+  );
+}
+
+function playCardForSide(state: GameState, side: Side, instanceId: string, replaceUnitId?: string) {
   const current = actor(state, side);
   const handCard = current.hand.find((card) => card.instanceId === instanceId);
   if (!handCard || state.winner) return;
 
   const card = cardById[handCard.cardId];
   if (card.cost > current.charge) return;
-  if (card.kind === 'unit' && current.board.length >= maxBoard) return;
+  const replacingUnit =
+    card.kind === 'unit' && replaceUnitId
+      ? current.board.find((unit) => unit.uid === replaceUnitId)
+      : undefined;
+  if (card.kind === 'unit' && current.board.length >= maxBoard && !replacingUnit) return;
 
   current.hand = current.hand.filter((candidate) => candidate.instanceId !== instanceId);
   current.charge -= card.cost;
@@ -279,6 +297,10 @@ function playCardForSide(state: GameState, side: Side, instanceId: string) {
 
   let newestUnit: UnitInstance | undefined;
   if (card.kind === 'unit') {
+    if (replacingUnit) {
+      current.board = current.board.filter((unit) => unit.uid !== replacingUnit.uid);
+      addLog(state, `${current.name} burns ${replacingUnit.name} to open a lane slot.`);
+    }
     newestUnit = makeUnit(card);
     current.board.push(newestUnit);
     addLog(state, `${current.name} deploys ${card.name}.`);
@@ -293,6 +315,13 @@ export function playCard(state: GameState, instanceId: string): GameState {
   if (state.turn !== 'player' || state.winner) return state;
   const next = clone(state);
   playCardForSide(next, 'player', instanceId);
+  return next;
+}
+
+export function playCardReplacingUnit(state: GameState, instanceId: string, replaceUnitId: string): GameState {
+  if (state.turn !== 'player' || state.winner) return state;
+  const next = clone(state);
+  playCardForSide(next, 'player', instanceId, replaceUnitId);
   return next;
 }
 
@@ -383,7 +412,7 @@ export function endPlayerTurn(state: GameState): GameState {
   return next;
 }
 
-function chooseEnemyCard(state: GameState) {
+export function chooseEnemyCard(state: GameState) {
   const enemy = state.enemy;
   const playable = enemy.hand
     .map((handCard) => ({ handCard, def: cardById[handCard.cardId] }))
@@ -401,6 +430,62 @@ function chooseEnemyCard(state: GameState) {
   return sorted[0].handCard.instanceId;
 }
 
+export function chooseEnemyHandCard(state: GameState): HandCard | null {
+  if (state.turn !== 'enemy' || state.winner) return null;
+  const instanceId = chooseEnemyCard(state);
+  return instanceId ? state.enemy.hand.find((handCard) => handCard.instanceId === instanceId) ?? null : null;
+}
+
+export function playEnemyCard(state: GameState, instanceId: string): GameState {
+  if (state.turn !== 'enemy' || state.winner) return state;
+  const next = clone(state);
+  playCardForSide(next, 'enemy', instanceId);
+  return next;
+}
+
+export function enemyHasReadyAttacker(state: GameState) {
+  return state.turn === 'enemy' && !state.winner && state.enemy.board.some(
+    (unit) => unit.canAttack && unit.stunTurns <= 0 && unitPower(unit) > 0,
+  );
+}
+
+function resolveEnemyAttack(next: GameState) {
+  const active = next.enemy.board.find((unit) => unit.canAttack && unit.stunTurns <= 0 && unitPower(unit) > 0);
+  if (!active) return false;
+  active.canAttack = false;
+  const target = coreIsAttackable(next.player) ? undefined : frontUnit(next.player);
+  if (target) {
+    const attackDamage = unitPower(active);
+    const counterDamage = unitPower(target);
+    damageUnit(next, next.player, target, attackDamage, active.name);
+    const targetSurvived = next.player.board.some((unit) => unit.uid === target.uid);
+    if (targetSurvived && counterDamage > 0) {
+      const refreshedAttacker = next.enemy.board.find((unit) => unit.uid === active.uid);
+      if (refreshedAttacker) damageUnit(next, next.enemy, refreshedAttacker, counterDamage, target.name);
+    }
+  } else {
+    damageCore(next, next.player, unitPower(active), active.name);
+  }
+  return true;
+}
+
+export function runEnemyAttackStep(state: GameState): GameState {
+  if (state.turn !== 'enemy' || state.winner) return state;
+  const next = clone(state);
+  resolveEnemyAttack(next);
+  return next;
+}
+
+export function finishEnemyTurn(state: GameState): GameState {
+  if (state.turn !== 'enemy' || state.winner) return state;
+  const next = clone(state);
+  cleanupUnitStatuses(next.enemy);
+  next.turn = 'player';
+  next.round += 1;
+  beginTurn(next, 'player');
+  return next;
+}
+
 export function runEnemyTurn(state: GameState): GameState {
   if (state.turn !== 'enemy' || state.winner) return state;
   const next = clone(state);
@@ -415,29 +500,10 @@ export function runEnemyTurn(state: GameState): GameState {
     if (next.winner) break;
     const active = next.enemy.board.find((unit) => unit.uid === attacker.uid);
     if (!active || !active.canAttack || active.stunTurns > 0 || unitPower(active) <= 0) continue;
-    active.canAttack = false;
-    const target = coreIsAttackable(next.player) ? undefined : frontUnit(next.player);
-    if (target) {
-      const attackDamage = unitPower(active);
-      const counterDamage = unitPower(target);
-      damageUnit(next, next.player, target, attackDamage, active.name);
-      const targetSurvived = next.player.board.some((unit) => unit.uid === target.uid);
-      if (targetSurvived && counterDamage > 0) {
-        const refreshedAttacker = next.enemy.board.find((unit) => unit.uid === active.uid);
-        if (refreshedAttacker) damageUnit(next, next.enemy, refreshedAttacker, counterDamage, target.name);
-      }
-    } else {
-      damageCore(next, next.player, unitPower(active), active.name);
-    }
+    resolveEnemyAttack(next);
   }
 
-  cleanupUnitStatuses(next.enemy);
-  if (!next.winner) {
-    next.turn = 'player';
-    next.round += 1;
-    beginTurn(next, 'player');
-  }
-  return next;
+  return next.winner ? next : finishEnemyTurn(next);
 }
 
 export function summarizeState(state: GameState) {

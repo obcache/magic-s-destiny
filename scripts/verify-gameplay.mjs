@@ -3,12 +3,30 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const url = process.env.APP_URL ?? 'http://127.0.0.1:5173';
+const launchUrl = url.includes('?') ? `${url}&screen=launch` : `${url}?screen=launch`;
 const outDir = path.resolve('output/web-game');
 fs.mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
 const errors = [];
+
+async function installGuestApi(targetPage) {
+  await targetPage.route('**/api/index.php*', async (route) => {
+    const apiRoute = new URL(route.request().url()).searchParams.get('route');
+    if (apiRoute === '/auth/session') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ profile: null }) });
+      return;
+    }
+    if (apiRoute === '/auth/google/status') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false }) });
+      return;
+    }
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Test API unavailable.' }) });
+  });
+}
+
+await installGuestApi(page);
 
 page.on('console', (message) => {
   if (message.type() === 'error') errors.push(message.text());
@@ -21,9 +39,9 @@ async function state() {
 }
 
 async function startCorsairAttempt() {
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.goto(launchUrl, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Ion Corsair/i }).click();
-  await page.getByRole('button', { name: /Practice Skirmish/i }).click();
+  await page.getByRole('button', { name: /Begin Engagement/i }).click();
   await page.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 }
 
@@ -81,10 +99,23 @@ for (const instanceId of retainedInstanceIds) {
     throw new Error(`Unused hand card ${instanceId} was replaced instead of retained.`);
   }
 }
-if (snapshot.game.enemy.board.length === 0) {
-  throw new Error('Expected enemy units after the first AI turn for core-guard verification.');
+for (let cycle = 0; snapshot.game.enemy.board.length === 0 && cycle < 4; cycle += 1) {
+  await page.getByRole('button', { name: /End Turn/i }).click();
+  await page.waitForFunction(() => {
+    const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
+    return parsed.game?.turn === 'player' || parsed.game?.winner;
+  });
+  snapshot = await state();
+  if (snapshot.game.winner) break;
 }
-await page.locator('button[aria-label="Select Ion Runner"]').first().click();
+if (snapshot.game.enemy.board.length === 0) {
+  throw new Error('Expected enemy units after several AI turns for core-guard verification.');
+}
+const readyPlayerUnit = page.locator('button.unit-card.player.targetable').first();
+if ((await readyPlayerUnit.count()) === 0) {
+  throw new Error('Expected at least one ready player unit for guarded-core verification.');
+}
+await readyPlayerUnit.click();
 const guardedCore = page.locator('button.core-panel').first();
 if (!(await guardedCore.isDisabled())) {
   throw new Error('Enemy core remained directly attackable while guarded by units.');
@@ -101,12 +132,13 @@ fs.writeFileSync(path.join(outDir, 'dom-flow-state.json'), JSON.stringify(snapsh
 await page.screenshot({ path: path.join(outDir, 'dom-flow.png'), fullPage: true });
 
 const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+await installGuestApi(mobilePage);
 mobilePage.on('console', (message) => {
   if (message.type() === 'error') errors.push(message.text());
 });
 mobilePage.on('pageerror', (error) => errors.push(String(error)));
-await mobilePage.goto(url, { waitUntil: 'domcontentloaded' });
-await mobilePage.getByRole('button', { name: /Practice Skirmish/i }).click();
+await mobilePage.goto(launchUrl, { waitUntil: 'domcontentloaded' });
+await mobilePage.getByRole('button', { name: /Begin Engagement/i }).click();
 await mobilePage.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 const mobileState = JSON.parse(await mobilePage.evaluate(() => window.render_game_to_text?.() ?? '{}'));
 fs.writeFileSync(path.join(outDir, 'mobile-state.json'), JSON.stringify(mobileState, null, 2));

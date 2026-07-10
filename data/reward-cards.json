@@ -852,5 +852,54 @@
       { "type": "buffAllies", "attack": 2, "guard": 2 },
       { "type": "shield", "target": "ownCore", "amount": 4 }
     ]
+  },
+  {
+    "id": "canticle-of-the-lattice",
+    "classId": "starforged",
+    "name": "Canticle of the Lattice",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "aegis",
+    "role": "legendary song",
+    "tags": ["ability", "song", "shield", "buff"],
+    "text": "Add 6 shield; allied units gain +2 strike and +2 guard.",
+    "effects": [
+      { "type": "shield", "target": "ownCore", "amount": 6 },
+      { "type": "buffAllies", "attack": 2, "guard": 2 }
+    ]
+  },
+  {
+    "id": "chorus-of-the-hive",
+    "classId": "broodmind",
+    "name": "Chorus of the Hive",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "spore",
+    "role": "legendary song",
+    "tags": ["ability", "song", "swarm", "debuff"],
+    "text": "Create two Spore Shards; enemy units lose 2 strike next attack.",
+    "effects": [
+      { "type": "summonShard", "name": "Spore Shard", "attack": 1, "guard": 1, "artKey": "spore" },
+      { "type": "summonShard", "name": "Spore Shard", "attack": 1, "guard": 1, "artKey": "spore" },
+      { "type": "debuffEnemies", "attack": 2, "turns": 1 }
+    ]
+  },
+  {
+    "id": "ballad-of-redline",
+    "classId": "corsair",
+    "name": "Ballad of Redline",
+    "rarity": "legendary",
+    "kind": "ability",
+    "cost": 5,
+    "artKey": "runner",
+    "role": "legendary song",
+    "tags": ["ability", "song", "charge", "expose"],
+    "text": "Gain 3 charge this turn; expose the enemy core for +2 breach.",
+    "effects": [
+      { "type": "gainCharge", "amount": 3 },
+      { "type": "vulnerable", "amount": 2, "turns": 1 }
+    ]
   }
 ]

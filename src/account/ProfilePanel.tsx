@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardById, cards, classById, classes } from '../game/catalog';
 import type { CardDefinition, ClassId } from '../game/types';
+import type { PlayerDeck } from './types';
 import type { AccountController } from './useAccount';
 
 type ProfileTab = 'overview' | 'inventory' | 'decks' | 'quests';
+const newDeckValue = '__new_deck__';
 export interface ProfileDestination {
   key: number;
   tab: ProfileTab;
@@ -82,16 +84,15 @@ export function AccountExperience({
         </span>
       </button>
       {open ? (
-        <div className="profile-overlay" role="presentation" onMouseDown={() => setOpen(false)}>
+        <div className="profile-overlay" role="presentation">
           <section
             className="profile-dialog"
             role="dialog"
             aria-modal="true"
             aria-label={profile ? 'Pilot profile' : 'Pilot access'}
-            onMouseDown={(event) => event.stopPropagation()}
           >
-            <button className="profile-close" type="button" onClick={() => setOpen(false)} aria-label="Close profile">
-              X
+            <button className="profile-back" type="button" onClick={() => setOpen(false)} aria-label="Back to game">
+              &larr;
             </button>
             {profile ? (
               <ProfileWorkspace account={account} guestAvatar={guestAvatar} destination={destination} />
@@ -156,7 +157,7 @@ function AuthWorkspace({ account, guestAvatar }: { account: AccountController; g
         ) : account.status !== 'loading' && account.status !== 'unavailable' ? (
           <div className="google-config-notice" role="status">
             <strong>Google sign-in is not configured</strong>
-            <span>Set GOOGLE_CLIENT_ID on the API server, then restart it.</span>
+            <span>Set google_client_id in api/config.local.php on the PHP server.</span>
           </div>
         ) : null}
         {mode === 'login' ? (
@@ -433,17 +434,27 @@ function DeckPanel({ account }: { account: AccountController }) {
   const profile = account.profile!;
   const [selectedClass, setSelectedClass] = useState<ClassId>('starforged');
   const classDecks = profile.decks[selectedClass];
-  const initialCards = classDecks.custom?.cardIds ?? classDecks.default.cardIds;
-  const [deckName, setDeckName] = useState(classDecks.custom?.name ?? 'Custom Loadout');
+  const customDecks = classDecks.customDecks ?? (classDecks.custom ? [classDecks.custom] : []);
+  const equippedCustom = customDecks.find((deck) => deck.id === classDecks.equippedDeckId);
+  const initialDeck = equippedCustom ?? customDecks[0];
+  const initialCards = normalizeDeckCards(initialDeck?.cardIds ?? classDecks.default.cardIds, classDecks.default.cardIds);
+  const [selectedDeckId, setSelectedDeckId] = useState(initialDeck?.id ?? newDeckValue);
+  const [deckName, setDeckName] = useState(initialDeck?.name ?? 'Custom Loadout');
   const [editingCards, setEditingCards] = useState<string[]>(initialCards);
   const [previewCardId, setPreviewCardId] = useState(initialCards[0]);
+  const [selectedAvailableCardId, setSelectedAvailableCardId] = useState<string | null>(null);
   const requiredSize = classDecks.default.cardIds.length;
 
   useEffect(() => {
     const decks = profile.decks[selectedClass];
-    setEditingCards(decks.custom?.cardIds ?? decks.default.cardIds);
-    setDeckName(decks.custom?.name ?? 'Custom Loadout');
-    setPreviewCardId((decks.custom?.cardIds ?? decks.default.cardIds)[0]);
+    const savedDecks = decks.customDecks ?? (decks.custom ? [decks.custom] : []);
+    const activeDeck = savedDecks.find((deck) => deck.id === decks.equippedDeckId) ?? savedDecks[0];
+    const activeCards = normalizeDeckCards(activeDeck?.cardIds ?? decks.default.cardIds, decks.default.cardIds);
+    setEditingCards(activeCards);
+    setSelectedDeckId(activeDeck?.id ?? newDeckValue);
+    setDeckName(activeDeck?.name ?? 'Custom Loadout');
+    setPreviewCardId(activeCards[0]);
+    setSelectedAvailableCardId(null);
   }, [profile.decks, selectedClass]);
 
   const inventoryCounts = useMemo(
@@ -454,22 +465,66 @@ function DeckPanel({ account }: { account: AccountController }) {
   const editingCounts = useMemo(() => countCards(editingCards), [editingCards]);
   const classCards = cards.filter((card) => card.classId === selectedClass);
   const previewCard = cardById[previewCardId] ?? classCards[0];
+  const availableCards = classCards
+    .map((card) => ({
+      card,
+      available: (defaultCounts.get(card.id) ?? 0) + (inventoryCounts.get(card.id) ?? 0),
+      inDeck: editingCounts.get(card.id) ?? 0,
+    }))
+    .filter((entry) => entry.available > 0)
+    .sort((a, b) => sortCards(a.card.id, b.card.id));
 
-  function addCard(cardId: string) {
+  function selectAvailableCard(cardId: string) {
     const available = (defaultCounts.get(cardId) ?? 0) + (inventoryCounts.get(cardId) ?? 0);
-    if ((editingCounts.get(cardId) ?? 0) >= available || editingCards.length >= requiredSize) return;
-    setEditingCards((current) => [...current, cardId]);
+    if ((editingCounts.get(cardId) ?? 0) >= available) return;
+    setSelectedAvailableCardId((current) => (current === cardId ? null : cardId));
+    setPreviewCardId(cardId);
   }
 
-  function removeCard(cardId: string) {
+  function loadDeck(deck: PlayerDeck | null) {
+    const cardIds = normalizeDeckCards(deck?.cardIds ?? classDecks.default.cardIds, classDecks.default.cardIds);
+    setSelectedDeckId(deck?.id ?? newDeckValue);
+    setDeckName(deck?.name ?? 'Custom Loadout');
+    setEditingCards(cardIds);
+    setPreviewCardId(cardIds[0]);
+    setSelectedAvailableCardId(null);
+  }
+
+  function selectSavedDeck(value: string) {
+    if (value === newDeckValue) {
+      loadDeck(null);
+      return;
+    }
+    const deck = customDecks.find((candidate) => candidate.id === value);
+    if (deck) loadDeck(deck);
+  }
+
+  function startNewDeck() {
+    loadDeck(null);
+  }
+
+  function resetDraftToDefault() {
+    const cardIds = normalizeDeckCards(classDecks.default.cardIds, classDecks.default.cardIds);
+    setEditingCards(cardIds);
+    setPreviewCardId(cardIds[0]);
+    setSelectedAvailableCardId(null);
+  }
+
+  function replaceDeckCard(index: number) {
+    if (!selectedAvailableCardId) return;
+    const available = (defaultCounts.get(selectedAvailableCardId) ?? 0) + (inventoryCounts.get(selectedAvailableCardId) ?? 0);
+    if ((editingCounts.get(selectedAvailableCardId) ?? 0) >= available) return;
     setEditingCards((current) => {
-      const index = current.lastIndexOf(cardId);
-      return index < 0 ? current : current.filter((_, candidateIndex) => candidateIndex !== index);
+      if (!current[index]) return current;
+      const next = current.map((cardId, candidateIndex) => (candidateIndex === index ? selectedAvailableCardId : cardId));
+      return sortDeckCards(next);
     });
+    setPreviewCardId(selectedAvailableCardId);
+    setSelectedAvailableCardId(null);
   }
 
   return (
-    <section className="profile-section">
+    <section className="profile-section deck-section">
       <header className="section-heading">
         <div><p className="eyebrow">Class loadouts</p><h2>Deck forge</h2></div>
         <span className={`deck-count ${editingCards.length === requiredSize ? 'ready' : ''}`}>{editingCards.length}/{requiredSize}</span>
@@ -483,10 +538,32 @@ function DeckPanel({ account }: { account: AccountController }) {
       </div>
       <div className="deck-toolbar">
         <label>
-          Custom deck name
-          <input value={deckName} maxLength={32} onChange={(event) => setDeckName(event.target.value)} />
+          Saved deck
+          <select value={selectedDeckId} onChange={(event) => selectSavedDeck(event.target.value)}>
+            <option value={newDeckValue}>New deck from class default</option>
+            {customDecks.map((deck) => (
+              <option value={deck.id} key={deck.id}>
+                {deck.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Deck name
+          <input
+            value={deckName}
+            maxLength={32}
+            onChange={(event) => setDeckName(event.target.value)}
+            placeholder="Name this loadout"
+          />
         </label>
         <div className="deck-actions">
+          <button className="secondary-action" type="button" onClick={startNewDeck} disabled={Boolean(account.busy)}>
+            New deck
+          </button>
+          <button className="secondary-action" type="button" onClick={resetDraftToDefault} disabled={Boolean(account.busy)}>
+            Fill default
+          </button>
           <button className="secondary-action" type="button" onClick={() => account.equipDeck(selectedClass, 'default')} disabled={Boolean(account.busy)}>
             {classDecks.equippedDeckId === classDecks.default.id ? 'Default equipped' : 'Use default'}
           </button>
@@ -494,44 +571,82 @@ function DeckPanel({ account }: { account: AccountController }) {
             className="primary-action"
             type="button"
             disabled={editingCards.length !== requiredSize || Boolean(account.busy)}
-            onClick={() => account.saveDeck(selectedClass, deckName, editingCards)}
+            onClick={() => account.saveDeck(selectedClass, deckName, editingCards, selectedDeckId === newDeckValue ? undefined : selectedDeckId)}
           >
-            Save and equip
+            {selectedDeckId === newDeckValue ? 'Save and equip' : 'Rename / save'}
           </button>
         </div>
       </div>
-      <p className="deck-note">Standard Issue copies are always available. Match and quest drops add extra copies for deeper specialization.</p>
       <div className="deck-builder-layout">
-        <div className="deck-card-grid">
-          {classCards.map((card) => {
-            const current = editingCounts.get(card.id) ?? 0;
-            const available = (defaultCounts.get(card.id) ?? 0) + (inventoryCounts.get(card.id) ?? 0);
-            return (
-              <article
-                className={`deck-card-row ${card.rarity} ${previewCard.id === card.id ? 'inspected' : ''}`}
-                key={card.id}
-                tabIndex={0}
-                aria-label={`Inspect ${card.name}`}
-                onMouseEnter={() => setPreviewCardId(card.id)}
-                onFocus={() => setPreviewCardId(card.id)}
-              >
-                <img src={card.art} alt="" />
-                <div>
-                  <strong>{card.name}</strong>
-                  <span>
-                    <b className={`type-label ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</b>
-                    {card.rarity !== 'standard' ? <b className={`rarity-label ${card.rarity}`}>{card.rarity}</b> : null}
-                    {card.cost} charge / {card.role}
-                  </span>
-                </div>
-                <span className="copy-count">{current}/{available}</span>
-                <div className="copy-stepper">
-                  <button type="button" onClick={() => removeCard(card.id)} disabled={current === 0} aria-label={`Remove ${card.name}`}>-</button>
-                  <button type="button" onClick={() => addCard(card.id)} disabled={current >= available || editingCards.length >= requiredSize} aria-label={`Add ${card.name}`}>+</button>
-                </div>
-              </article>
-            );
-          })}
+        <div className="deck-forge-main">
+          <section className={`active-deck-panel ${selectedAvailableCardId ? 'replace-mode' : ''}`}>
+            <div className="deck-panel-heading">
+              <div>
+                <p className="eyebrow">Current deck</p>
+                <strong>{selectedAvailableCardId ? 'Choose a card to replace' : 'Hover to inspect / select a card below to replace'}</strong>
+              </div>
+              <span>{editingCards.filter((cardId) => cardById[cardId]?.kind === 'unit').length} units / {editingCards.filter((cardId) => cardById[cardId]?.kind === 'ability').length} abilities</span>
+            </div>
+            <div className="deck-thumb-grid" aria-label="Current deck cards">
+              {editingCards.map((cardId, index) => {
+                const card = cardById[cardId];
+                if (!card) return null;
+                return (
+                  <button
+                    type="button"
+                    className={`deck-thumb ${card.kind} ${card.rarity} ${selectedAvailableCardId ? 'replace-target' : ''} ${previewCard.id === card.id ? 'inspected' : ''}`}
+                    key={`${cardId}-${index}`}
+                    onMouseEnter={() => setPreviewCardId(card.id)}
+                    onFocus={() => setPreviewCardId(card.id)}
+                    onClick={() => replaceDeckCard(index)}
+                    aria-label={`${selectedAvailableCardId ? 'Replace' : 'Inspect'} deck slot ${index + 1} ${card.name}`}
+                  >
+                    <img src={card.art} alt="" />
+                    <span>{index + 1}</span>
+                    <strong>{card.name}</strong>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          <section className="available-deck-panel">
+            <div className="deck-panel-heading">
+              <div>
+                <p className="eyebrow">Available cards</p>
+                <strong>{selectedAvailableCardId ? `${cardById[selectedAvailableCardId]?.name} selected` : 'Select one card, then replace a deck card above'}</strong>
+              </div>
+              {selectedAvailableCardId ? (
+                <button className="link-action" type="button" onClick={() => setSelectedAvailableCardId(null)}>
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+            <div className="available-card-grid" aria-label="Available cards">
+              {availableCards.map(({ card, available, inDeck }) => {
+                const remaining = available - inDeck;
+                return (
+                  <button
+                    type="button"
+                    className={`available-card ${card.kind} ${card.rarity} ${selectedAvailableCardId === card.id ? 'selected' : ''}`}
+                    key={card.id}
+                    onMouseEnter={() => setPreviewCardId(card.id)}
+                    onFocus={() => setPreviewCardId(card.id)}
+                    onClick={() => selectAvailableCard(card.id)}
+                    disabled={remaining <= 0}
+                    aria-label={`Inspect ${card.name}`}
+                  >
+                    <img src={card.art} alt="" />
+                    <span className="available-count">{remaining}/{available}</span>
+                    <strong>{card.name}</strong>
+                    <small>
+                      <b className={`type-label ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</b>
+                      {card.cost} charge / {card.role}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         </div>
         <CardInspection card={previewCard} />
       </div>
@@ -577,6 +692,37 @@ function countCards(cardIds: string[]) {
   const counts = new Map<string, number>();
   for (const cardId of cardIds) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
   return counts;
+}
+
+function normalizeDeckCards(cardIds: string[], fallbackCardIds: string[]) {
+  const requiredSize = fallbackCardIds.length;
+  const next = cardIds.slice(0, requiredSize);
+  const fallbackCounts = countCards(fallbackCardIds);
+  const nextCounts = countCards(next);
+  for (const cardId of fallbackCardIds) {
+    if (next.length >= requiredSize) break;
+    if ((nextCounts.get(cardId) ?? 0) >= (fallbackCounts.get(cardId) ?? 0)) continue;
+    next.push(cardId);
+    nextCounts.set(cardId, (nextCounts.get(cardId) ?? 0) + 1);
+  }
+  return sortDeckCards(next);
+}
+
+function sortCards(aId: string, bId: string) {
+  const a = cardById[aId];
+  const b = cardById[bId];
+  if (!a || !b) return aId.localeCompare(bId);
+  const kindRank = (card: CardDefinition) => (card.kind === 'unit' ? 0 : 1);
+  return (
+    kindRank(a) - kindRank(b) ||
+    a.cost - b.cost ||
+    a.name.localeCompare(b.name) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+function sortDeckCards(cardIds: string[]) {
+  return [...cardIds].sort(sortCards);
 }
 
 function QuestPanel({ account, focusClass }: { account: AccountController; focusClass?: ClassId }) {

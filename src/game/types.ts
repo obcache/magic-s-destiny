@@ -45,6 +45,7 @@ export type CardEffect =
   | { type: 'debuffEnemies'; attack: number; turns: number }
   | { type: 'stunStrongest'; turns: number }
   | { type: 'gainCharge'; amount: number }
+  | { type: 'redrawHand'; count?: number }
   | { type: 'summonShard'; name: string; attack: number; guard: number; art: string }
   | { type: 'vulnerable'; amount: number; turns: number };
 

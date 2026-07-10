@@ -36,8 +36,8 @@ export interface AccountController {
   logout: () => Promise<void>;
   updateDisplayName: (displayName: string) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
-  saveDeck: (classId: ClassId, name: string, cardIds: string[]) => Promise<void>;
-  equipDeck: (classId: ClassId, target: 'default' | 'custom') => Promise<void>;
+  saveDeck: (classId: ClassId, name: string, cardIds: string[], deckId?: string) => Promise<void>;
+  equipDeck: (classId: ClassId, target: 'default' | string) => Promise<void>;
   claimQuest: (questId: string, classId: ClassId) => Promise<QuestClaimResponse['reward']>;
   recordMatch: (details: {
     matchId: string;
@@ -168,11 +168,11 @@ export function useAccount(): AccountController {
   );
 
   const saveDeck = useCallback(
-    async (classId: ClassId, name: string, cardIds: string[]) => {
+    async (classId: ClassId, name: string, cardIds: string[], deckId?: string) => {
       await run('deck', async () => {
         const response = await apiRequest<ProfileResponse>(`/decks/${classId}`, {
           method: 'PUT',
-          body: JSON.stringify({ name, cardIds }),
+          body: JSON.stringify({ name, cardIds, deckId }),
         });
         setProfile(response.profile);
       });
@@ -181,7 +181,7 @@ export function useAccount(): AccountController {
   );
 
   const equipDeck = useCallback(
-    async (classId: ClassId, target: 'default' | 'custom') => {
+    async (classId: ClassId, target: 'default' | string) => {
       await run('deck', async () => {
         const response = await apiRequest<ProfileResponse>(`/decks/${classId}/equip`, {
           method: 'POST',

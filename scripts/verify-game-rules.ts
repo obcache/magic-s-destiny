@@ -1,9 +1,11 @@
-import { cards } from '../src/game/catalog';
+import { cards, defaultDeckForClass } from '../src/game/catalog';
 import {
   attackCore,
   coreIsAttackable,
   createGame,
   endPlayerTurn,
+  playCard,
+  playCardReplacingUnit,
   runEnemyTurn,
   summarizeState,
 } from '../src/game/engine';
@@ -85,13 +87,47 @@ for (const instanceId of retainedIds) {
 
 assert(cards.every((card) => card.kind === 'unit' || card.kind === 'ability'), 'Catalog has an unclear card kind.');
 for (const classId of ['starforged', 'broodmind', 'corsair'] as const) {
+  assert(defaultDeckForClass(classId).length === 24, `${classId} default deck is not 24 cards.`);
   const classRewards = cards.filter((card) => card.classId === classId && card.rarity !== 'standard');
   assert(classRewards.filter((card) => card.rarity === 'rare').length === 8, `${classId} does not have eight Rare cards.`);
-  assert(classRewards.filter((card) => card.rarity === 'legendary').length === 6, `${classId} does not have six Legendary cards.`);
+  assert(classRewards.filter((card) => card.rarity === 'legendary').length === 7, `${classId} does not have seven Legendary cards.`);
   assert(classRewards.filter((card) => card.rarity === 'exotic').length === 4, `${classId} does not have four Exotic cards.`);
 }
 const summary = summarizeState(afterEnemyTurn);
 assert(summary.player.handCards.every((card) => card.kind === 'unit' || card.kind === 'ability'), 'Text state omits card kinds.');
+
+const redrawState = createGame('starforged', 'broodmind', 'Player', 'Enemy', [
+  'starlit-reweave',
+  'nova-apprentice',
+  'gravity-lance',
+]);
+redrawState.player.charge = 8;
+redrawState.player.hand = [
+  { instanceId: 'redraw-card', cardId: 'starlit-reweave' },
+  { instanceId: 'burn-1', cardId: 'nova-apprentice' },
+  { instanceId: 'burn-2', cardId: 'gravity-lance' },
+];
+const redrawn = playCard(redrawState, 'redraw-card');
+assert(redrawn.player.hand.length === 5, 'Redraw card did not refill the hand to five cards.');
+assert(!redrawn.player.hand.some((card) => card.instanceId === 'burn-1' || card.instanceId === 'burn-2'), 'Redraw card retained burned hand cards.');
+assert(redrawn.player.charge === 6, 'Redraw card did not spend its charge cost.');
+
+const replacementState = createGame('corsair', 'broodmind', 'Player', 'Enemy', ['blade-comet']);
+replacementState.player.charge = 8;
+replacementState.player.hand = [{ instanceId: 'blade', cardId: 'blade-comet' }];
+replacementState.player.board = [
+  unit('slot-1', 1, 1, false),
+  unit('slot-2', 1, 1, false),
+  unit('slot-3', 1, 1, false),
+  unit('slot-4', 1, 1, false),
+  unit('slot-5', 1, 1, false),
+];
+const blockedReplacement = playCard(replacementState, 'blade');
+assert(blockedReplacement.player.board.every((boardUnit) => boardUnit.cardId !== 'blade-comet'), 'Full lane deployment worked without selecting a replacement.');
+const replaced = playCardReplacingUnit(replacementState, 'blade', 'slot-3');
+assert(replaced.player.board.length === 5, 'Full lane replacement changed the lane size.');
+assert(!replaced.player.board.some((boardUnit) => boardUnit.uid === 'slot-3'), 'Selected replacement unit was not removed.');
+assert(replaced.player.board.some((boardUnit) => boardUnit.cardId === 'blade-comet'), 'Replacement unit was not deployed.');
 
 console.log(
   JSON.stringify(
@@ -103,6 +139,8 @@ console.log(
       retainedCards: retainedIds.size,
       refilledHandSize: afterEnemyTurn.player.hand.length,
       cardKinds: [...new Set(cards.map((card) => card.kind))],
+      redrawnHandSize: redrawn.player.hand.length,
+      replacementBoardSize: replaced.player.board.length,
     },
     null,
     2,

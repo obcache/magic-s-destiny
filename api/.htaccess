@@ -1,0 +1,12 @@
+<IfModule mod_authz_core.c>
+  <FilesMatch "^(config\.(example|local)\.php|schema\.sql)$">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+
+<IfModule !mod_authz_core.c>
+  <FilesMatch "^(config\.(example|local)\.php|schema\.sql)$">
+    Order allow,deny
+    Deny from all
+  </FilesMatch>
+</IfModule>

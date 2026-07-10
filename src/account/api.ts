@@ -3,12 +3,21 @@ interface ErrorPayload {
   detail?: string;
 }
 
+const configuredApiEntry = import.meta.env.VITE_API_URL?.trim();
+
+export function apiUrl(path: string): string {
+  const entry = configuredApiEntry || `${import.meta.env.BASE_URL}api/index.php`;
+  const url = new URL(entry, window.location.href);
+  url.searchParams.set('route', path.startsWith('/') ? path : `/${path}`);
+  return url.toString();
+}
+
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof Blob) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     headers,
     credentials: 'same-origin',

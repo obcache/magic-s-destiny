@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 768" role="img" aria-labelledby="title desc">
+  <title id="title">Rift hand redraw card art</title>
+  <desc id="desc">A fan of burning cards dissolving into a luminous cosmic redraw vortex.</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#7df3ff"/>
+      <stop offset="32%" stop-color="#5a34e8"/>
+      <stop offset="72%" stop-color="#121739"/>
+      <stop offset="100%" stop-color="#050817"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0%" x2="100%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe79a"/>
+      <stop offset="48%" stop-color="#ff8a4a"/>
+      <stop offset="100%" stop-color="#b84cff"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0%" x2="100%" y1="0%" y2="0%">
+      <stop offset="0%" stop-color="#61efff"/>
+      <stop offset="50%" stop-color="#ffd36e"/>
+      <stop offset="100%" stop-color="#ff9356"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="768" fill="url(#bg)"/>
+  <g opacity=".34" stroke="#c9f8ff" stroke-width="2">
+    <path d="M30 138 C160 95 284 95 482 142" fill="none"/>
+    <path d="M18 602 C166 654 332 648 494 594" fill="none"/>
+    <path d="M256 28 L256 740" opacity=".25"/>
+    <path d="M62 384 H450" opacity=".25"/>
+  </g>
+  <circle cx="256" cy="384" r="165" fill="none" stroke="url(#edge)" stroke-width="18" stroke-dasharray="58 26" filter="url(#glow)"/>
+  <circle cx="256" cy="384" r="108" fill="none" stroke="#ffffff" stroke-opacity=".32" stroke-width="3"/>
+  <g transform="translate(256 392)" filter="url(#glow)">
+    <g transform="rotate(-28) translate(-134 -154)">
+      <rect x="0" y="0" width="118" height="178" rx="14" fill="#070b1d" stroke="#61efff" stroke-width="5"/>
+      <rect x="16" y="18" width="86" height="112" rx="8" fill="url(#card)" opacity=".86"/>
+      <path d="M18 150 C46 136 72 166 101 148" fill="none" stroke="#ffd36e" stroke-width="5"/>
+    </g>
+    <g transform="rotate(-7) translate(-60 -172)">
+      <rect x="0" y="0" width="126" height="190" rx="14" fill="#080d22" stroke="#ffd36e" stroke-width="5"/>
+      <rect x="17" y="20" width="92" height="120" rx="8" fill="url(#card)" opacity=".92"/>
+      <path d="M26 156 C54 122 82 190 104 145" fill="none" stroke="#61efff" stroke-width="5"/>
+    </g>
+    <g transform="rotate(19) translate(28 -158)">
+      <rect x="0" y="0" width="118" height="178" rx="14" fill="#070b1d" stroke="#ff9356" stroke-width="5"/>
+      <rect x="16" y="18" width="86" height="112" rx="8" fill="url(#card)" opacity=".86"/>
+      <path d="M22 150 C42 164 72 128 98 152" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="5"/>
+    </g>
+  </g>
+  <g filter="url(#glow)">
+    <path d="M164 468 C214 532 307 537 360 462" fill="none" stroke="#61efff" stroke-width="13" stroke-linecap="round"/>
+    <path d="M346 468 L385 450 L375 492" fill="none" stroke="#61efff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M350 300 C299 236 207 232 154 307" fill="none" stroke="#ffd36e" stroke-width="13" stroke-linecap="round"/>
+    <path d="M168 300 L129 318 L139 276" fill="none" stroke="#ffd36e" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="94" cy="104" r="3"/>
+    <circle cx="417" cy="185" r="4"/>
+    <circle cx="390" cy="628" r="3"/>
+    <circle cx="112" cy="646" r="4"/>
+    <circle cx="258" cy="96" r="2"/>
+    <circle cx="220" cy="675" r="2"/>
+  </g>
+</svg>

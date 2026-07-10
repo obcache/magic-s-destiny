@@ -37,6 +37,7 @@ export interface PlayerDeck {
 export interface ClassDecks {
   default: PlayerDeck;
   custom: PlayerDeck | null;
+  customDecks: PlayerDeck[];
   equippedDeckId: string;
 }
 

@@ -1,0 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const destination = path.join(root, 'output', 'production', 'astralrift');
+
+fs.rmSync(destination, { recursive: true, force: true });
+fs.mkdirSync(destination, { recursive: true });
+fs.cpSync(path.join(root, 'dist'), destination, { recursive: true });
+fs.cpSync(path.join(root, 'api'), path.join(destination, 'api'), {
+  recursive: true,
+  filter(source) {
+    return path.basename(source) !== 'config.local.php';
+  },
+});
+fs.mkdirSync(path.join(destination, 'data'), { recursive: true });
+fs.copyFileSync(path.join(root, 'data', 'reward-cards.json'), path.join(destination, 'data', 'reward-cards.json'));
+
+console.log(`Production package created at ${destination}`);

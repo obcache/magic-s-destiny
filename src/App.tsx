@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccountExperience } from './account/ProfilePanel';
 import type { ProfileDestination } from './account/ProfilePanel';
+import { apiRequest } from './account/api';
 import { useAccount } from './account/useAccount';
 import { arenaArt, cardById, classById, classes, defaultGuestAvatar } from './game/catalog';
 import {
   attackCore,
   attackUnit,
+  chooseEnemyHandCard,
   coreIsAttackable,
   createGame,
   endPlayerTurn,
+  enemyHasReadyAttacker,
+  finishEnemyTurn,
   playCard,
+  playEnemyCard,
+  playCardReplacingUnit,
+  runEnemyAttackStep,
   runEnemyTurn,
   selectAttacker,
   summarizeState,
@@ -47,8 +54,264 @@ interface RewardNotice {
   questClassId?: ClassId;
 }
 
+interface EnemyActionCue {
+  mode: 'card' | 'attack' | 'end';
+  cardId?: string;
+}
+
+type AppScreen = 'landing' | 'launch' | 'lore';
+type AudioPreference = 'enabled' | 'muted';
+
+const audioPreferenceKey = 'vector-parallax-audio-preference';
+
+const assetUrl = (path: string) => {
+  const relative = `${import.meta.env?.BASE_URL ?? './'}${path}`;
+  return typeof document === 'undefined' ? relative : new URL(relative, document.baseURI).href;
+};
+
+const brandAssets = {
+  logo: assetUrl('assets/branding/vector-parallax-logo.png'),
+  music: assetUrl('assets/branding/cherubim-to-vectors.mp3'),
+  launch: assetUrl('assets/lore/launch-hero.png'),
+};
+
+const loreArt = {
+  vast: assetUrl('assets/lore/vast-intersection.png'),
+  core: assetUrl('assets/lore/core-burden.png'),
+  stewards: assetUrl('assets/lore/stewards-sanctuary.png'),
+  vector: assetUrl('assets/lore/vector-choice.png'),
+  doctrines: assetUrl('assets/lore/doctrine-parallax.png'),
+  starforged: assetUrl('assets/lore/starforged-lattice.png'),
+  broodmind: assetUrl('assets/lore/broodmind-communion.png'),
+  corsair: assetUrl('assets/lore/ion-corsair-velocity.png'),
+  parallax: assetUrl('assets/lore/parallax-conflict.png'),
+  engagement: assetUrl('assets/lore/core-engagement.png'),
+  patterns: assetUrl('assets/lore/cards-as-patterns.png'),
+  music: assetUrl('assets/lore/music-resonance.png'),
+  convergence: assetUrl('assets/lore/convergence-bridge.png'),
+};
+
+const introSections = [
+  {
+    id: 'origin',
+    title: 'Same Origin. Different Trajectory.',
+    kicker: 'Before doctrine, there was contact.',
+    copy:
+      'Every Core, every battle pattern, and every Vector begins with the same impossible source: a living vastness crossing reality at an angle the mind cannot hold.',
+    art: loreArt.vast,
+  },
+  {
+    id: 'vast',
+    title: 'The Vast Intersect Reality',
+    kicker: 'They do not invade. They intersect.',
+    copy:
+      'Higher-dimensional life can only be perceived in fragments: luminous geometry, living nebulae, thinking storms, and faces that may be translation attempts.',
+    art: loreArt.vast,
+  },
+  {
+    id: 'partial-truth',
+    title: 'Every Witness Sees a Fragment',
+    kicker: 'The mechanism exceeds the instrument.',
+    copy:
+      'One culture names the contact divine. Another calls it engine, plague, choir, star, or wound. None are wholly wrong. None are complete.',
+    art: loreArt.vast,
+  },
+  {
+    id: 'core',
+    title: 'Cores Hold the Wound',
+    kicker: 'A Core is not a battery.',
+    copy:
+      'It is a contained intersection with something too large to hold. It grants power, creates burden, and becomes every Vector\'s greatest vulnerability.',
+    art: loreArt.core,
+  },
+  {
+    id: 'stewards',
+    title: 'The First Stewards',
+    kicker: 'They built a science by surviving.',
+    copy:
+      'The earliest Corebearers guarded living intersections with songs, containment geometry, ritual maintenance, and battlefield ethics before anyone had names for Vectoring.',
+    art: loreArt.stewards,
+  },
+  {
+    id: 'vectors',
+    title: 'A Vector Gives Direction',
+    kicker: 'Magnitude becomes history through choice.',
+    copy:
+      'A Vector is not merely bonded to power. A Vector decides what the Core protects, what it breaks, and what meaning the Vast is allowed to carry into matter.',
+    art: loreArt.vector,
+  },
+  {
+    id: 'doctrines',
+    title: 'One Origin, Three Trajectories',
+    kicker: 'Every Doctrine is heroic to itself.',
+    copy:
+      'Structure becomes shieldcraft. Life becomes swarm and memory. Motion becomes rupture and escape. Each Doctrine preserves a fragment and mistakes it for the whole.',
+    art: loreArt.doctrines,
+  },
+  {
+    id: 'starforged',
+    title: 'Starforged Arcanists',
+    kicker: 'Structure is mercy. A shield is a promise.',
+    copy:
+      'They shape Vast pressure into radiant lattice, repair, order, and disciplined protection. Their danger is that protection can become control.',
+    art: loreArt.starforged,
+  },
+  {
+    id: 'broodmind',
+    title: 'Nebula Broodminds',
+    kicker: 'No life survives alone.',
+    copy:
+      'They hear communion in the Core: swarm, membrane, adaptation, and living memory. Their danger is that belonging can forget consent.',
+    art: loreArt.broodmind,
+  },
+  {
+    id: 'corsair',
+    title: 'Ion Corsairs',
+    kicker: 'Nothing owned the route until someone fenced it.',
+    copy:
+      'They translate the Vast as velocity, breach pressure, overclocking, and escape. Their danger is that freedom can become collapse.',
+    art: loreArt.corsair,
+  },
+  {
+    id: 'parallax',
+    title: 'Parallax Becomes Conflict',
+    kicker: 'The same object changes with position.',
+    copy:
+      'Two Vectors may share burden, source, and fear, yet each sees the other as the breach because every fragment has mistaken itself for the whole.',
+    art: loreArt.parallax,
+  },
+  {
+    id: 'engagement',
+    title: 'Guard the Core. Break the Angle.',
+    kicker: 'Combat is a failed translation event.',
+    copy:
+      'Units intercept because they are tethered to the Core. Exposure is vulnerability made visible. Victory proves only that one trajectory survived the field.',
+    art: loreArt.engagement,
+  },
+  {
+    id: 'patterns',
+    title: 'Cards Are Executable Doctrine',
+    kicker: 'The hand is the current interpretive surface.',
+    copy:
+      'Every unit, shield, burst, repair, and redraw is a pattern the Core can safely perform for a moment before pressure changes the field.',
+    art: loreArt.patterns,
+  },
+  {
+    id: 'music',
+    title: 'The Music Remembers',
+    kicker: 'Lyrics encode what schematics cannot.',
+    copy:
+      'Song is an old Stewarding technology: a way to preserve pressure, warning, memory, and hidden grammar before the academy can prove the pattern.',
+    art: loreArt.music,
+  },
+  {
+    id: 'convergence',
+    title: 'Convergence Waits Beneath the War',
+    kicker: 'Unity may mean translation, synthesis, or annihilation.',
+    copy:
+      'The conflict does not prove unity impossible. It proves convergence cannot be reached without translation, and translation is the danger every Vector fears.',
+    art: loreArt.convergence,
+  },
+];
+
+const loreChapters = [
+  {
+    id: 'premise',
+    title: 'Prime Premise',
+    body: [
+      'The beings called the Vast do not invade reality. They intersect it.',
+      'To three-dimensional life, a higher-dimensional organism can only be experienced in partial cross-section: a flare of impossible geometry, a living nebula, a storm that thinks in motion, a face that may be a hallucination or a translation attempt.',
+      'Civilizations built Cores from these intersections: compact containment engines that hold a stable fragment of the Vast inside mortal reach. Those who survive bonding with a Core become Vectors.',
+    ],
+    quote: 'The Vast are converging. The Vectors are not.',
+  },
+  {
+    id: 'taxonomy',
+    title: 'Taxonomy of the Setting',
+    body: [
+      'The Vast exist beyond ordinary dimensional comprehension. Intersections occur where slices of the Vast pass through local reality. Cores stabilize those slices into usable containment engines.',
+      'Stewards originated the burden-practices required to survive Core pressure. Vectors carry those Cores into conflict, translating the Vast into directed force. Doctrines are the cultural, technical, and psychological methods by which Vectors survive their burden.',
+    ],
+  },
+  {
+    id: 'vast',
+    title: 'The Vast',
+    body: [
+      'The Vast are not supernatural. They are natural things whose mechanism exceeds the range of ordinary instruments and ordinary senses.',
+      'Because the Vast are encountered partially, each contact event produces parallax. A Starforged observer may witness luminous order. A Broodmind observer may perceive communion and growth. A Corsair may feel rupture, speed, and release.',
+    ],
+    quote: 'Nothing about the Vast is impossible. We are simply too small to see the mechanism whole.',
+  },
+  {
+    id: 'cores',
+    title: 'Cores and Containment',
+    body: [
+      'A Core is an astral reactor built around a contained intersection of the Vast. It powers shields, units, strikes, abilities, redraws, and battlefield projection.',
+      'The Core is also the Vector\'s greatest vulnerability. If the Core breaks, power collapses. Charge is usable output. Cards are executable Doctrine patterns. Guard occurs because deployed units are tethered to the Core\'s defensive geometry.',
+    ],
+  },
+  {
+    id: 'stewards',
+    title: 'The First Stewards',
+    body: [
+      'The first Corebearers were Stewards: keepers of impossible engines, guardians of living intersections, mortals tasked with protecting powers no mind could see whole.',
+      'They developed breathing practices, containment geometries, mnemonic songs, ritualized maintenance patterns, and battlefield ethics. Later scholars named their battle function Vectoring.',
+    ],
+  },
+  {
+    id: 'vectors',
+    title: 'Vectors',
+    body: [
+      'A Vector is a modern Corebearer trained to give direction to the Vast. A Vector decides where that power goes, what it protects, what it breaks, and what meaning it is allowed to carry into the world.',
+      'Every Vector is shaped by origin, Doctrine, trauma, culture, loyalty, training, and fear. The Core amplifies capacity, but it also amplifies angle.',
+    ],
+  },
+  {
+    id: 'parallax',
+    title: 'Parallax and Human Conflict',
+    body: [
+      'Parallax is the difference created by position. In Vector theory, parallax is cultural, historical, emotional, and doctrinal.',
+      'Two Vectors may share humanity and draw from the same impossible source, yet survival strategy and personal wound can send them along different trajectories. The game\'s conflict requires only that each side possess a partial truth under pressure.',
+    ],
+    quote: 'The Vectors did not go to war because they carried different truths. They went to war because each fragment mistook itself for the whole.',
+  },
+  {
+    id: 'doctrines',
+    title: 'The Three Doctrines',
+    body: [
+      'Starforged Arcanists treat Vast pressure as luminous structure: lattice, shield, repair, and disciplined radiance.',
+      'Nebula Broodminds treat Vast pressure as communion: swarm, membrane, adaptation, and living memory.',
+      'Ion Corsairs treat Vast pressure as velocity: rupture, overclocking, breachwork, and escape.',
+    ],
+  },
+  {
+    id: 'engagements',
+    title: 'Core Engagements',
+    body: [
+      'A match is a Core Engagement: a localized reality argument about which Doctrine can stabilize, grow, rupture, or survive the field long enough to break the opposing Core.',
+      'Guard, exposure, breach, redraw, and replacement are mechanics with lore weight. Every play declares what the Vector believes can keep a Core alive.',
+    ],
+  },
+  {
+    id: 'music',
+    title: 'Music, Resonance, and the Title Screen',
+    body: [
+      'Music is one of the oldest Stewarding technologies because it preserves pattern without demanding literal explanation.',
+      'Full vocal tracks belong on title screens and major lore thresholds. Instrumentals can carry gameplay as Core resonance states: stable, pressed, breached, and near-collapse.',
+    ],
+  },
+  {
+    id: 'glossary',
+    title: 'Glossary',
+    body: [
+      'Breach: a crossing of a defended angle. Charge: the Core\'s available output in a turn. Convergence: the meeting of separated trajectories.',
+      'Doctrine: a class tradition and worldview. Exposure: the state in which a Core can be struck without interception. Pattern: a card or executable Core instruction. Visage: a perceived face of the Vast.',
+    ],
+  },
+];
+
 function getOrCreatePlayerId() {
-  const key = 'astral-rift-player-id';
+  const key = 'vector-parallax-player-id';
   const existing = localStorage.getItem(key);
   if (existing) return existing;
   const created = `pilot-${crypto.randomUUID()}`;
@@ -64,13 +327,19 @@ function randomEnemyClass(playerClass: ClassId): ClassId {
 export default function App() {
   const playerId = useMemo(getOrCreatePlayerId, []);
   const account = useAccount();
-  const [playerName, setPlayerName] = useState('Rift Pilot');
+  const [screen, setScreenState] = useState<AppScreen>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get('screen');
+    return requested === 'launch' || requested === 'lore' ? requested : 'landing';
+  });
+  const [playerName, setPlayerName] = useState('Vector Pilot');
   const [selectedClass, setSelectedClass] = useState<ClassId>('starforged');
   const [enemyClass, setEnemyClass] = useState<ClassId>('broodmind');
   const [queueStatus, setQueueStatus] = useState<QueueStatus>('idle');
-  const [queueMessage, setQueueMessage] = useState('JSON matchmaking is ready when the API server is running.');
+  const [queueMessage, setQueueMessage] = useState('MySQL matchmaking is ready when the PHP API is configured.');
   const [game, setGame] = useState<GameState | null>(null);
   const [rewardNotice, setRewardNotice] = useState<RewardNotice | null>(null);
+  const [enemyActionCue, setEnemyActionCue] = useState<EnemyActionCue | null>(null);
   const [profileDestination, setProfileDestination] = useState<ProfileDestination | null>(null);
   const reportedMatches = useRef(new Set<string>());
   const latest = useRef<SnapshotRef>({
@@ -79,6 +348,31 @@ export default function App() {
     selectedClass,
     game,
   });
+
+  function setScreen(nextScreen: AppScreen) {
+    setScreenState(nextScreen);
+    const url = new URL(window.location.href);
+    if (nextScreen === 'landing') {
+      url.searchParams.delete('screen');
+    } else {
+      url.searchParams.set('screen', nextScreen);
+    }
+    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function openStaticLoreBook() {
+    window.location.href = assetUrl('lore/vector-parallax-lore-book.html');
+  }
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const requested = params.get('screen');
+      setScreenState(requested === 'launch' || requested === 'lore' ? requested : 'landing');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     if (enemyClass === selectedClass) {
@@ -125,12 +419,38 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!game || game.turn !== 'enemy' || game.winner) return;
+    if (!game || game.turn !== 'enemy' || game.winner) {
+      setEnemyActionCue(null);
+      return;
+    }
+    const nextCard = chooseEnemyHandCard(game);
+    if (nextCard) {
+      setEnemyActionCue({ mode: 'card', cardId: nextCard.cardId });
+      const timer = window.setTimeout(() => {
+        setGame((current) => {
+          if (!current || current.turn !== 'enemy') return current;
+          const currentCard = chooseEnemyHandCard(current);
+          return currentCard ? playEnemyCard(current, currentCard.instanceId) : current;
+        });
+        setEnemyActionCue(null);
+      }, 850);
+      return () => window.clearTimeout(timer);
+    }
+    if (enemyHasReadyAttacker(game)) {
+      setEnemyActionCue({ mode: 'attack' });
+      const timer = window.setTimeout(() => {
+        setGame((current) => (current?.turn === 'enemy' ? runEnemyAttackStep(current) : current));
+        setEnemyActionCue(null);
+      }, 700);
+      return () => window.clearTimeout(timer);
+    }
+    setEnemyActionCue({ mode: 'end' });
     const timer = window.setTimeout(() => {
-      setGame((current) => (current?.turn === 'enemy' ? runEnemyTurn(current) : current));
-    }, 750);
+      setGame((current) => (current?.turn === 'enemy' ? finishEnemyTurn(current) : current));
+      setEnemyActionCue(null);
+    }, 550);
     return () => window.clearTimeout(timer);
-  }, [game?.turn, game?.round, game?.winner]);
+  }, [game]);
 
   useEffect(() => {
     if (!game?.winner || account.status === 'loading' || reportedMatches.current.has(game.id)) return;
@@ -169,41 +489,39 @@ export default function App() {
 
   function equippedDeckForClass(classId: ClassId) {
     const decks = account.profile?.decks[classId];
-    if (!decks || decks.equippedDeckId === decks.default.id || !decks.custom) return decks?.default.cardIds;
-    return decks.custom.cardIds;
+    if (!decks || decks.equippedDeckId === decks.default.id) return decks?.default.cardIds;
+    return decks.customDecks?.find((deck) => deck.id === decks.equippedDeckId)?.cardIds ?? decks.custom?.cardIds ?? decks.default.cardIds;
   }
 
-  function startPractice(opponentClass = enemyClass, opponentName = 'Rift Echo') {
+  function startPractice(opponentClass = enemyClass, opponentName = 'Parallax Echo') {
     setQueueStatus('idle');
     setQueueMessage('Practice skirmish running locally. Matchmaking remains available from setup.');
     setRewardNotice(null);
-    setGame(createGame(selectedClass, opponentClass, playerName || 'Rift Pilot', opponentName, equippedDeckForClass(selectedClass)));
+    setScreenState('launch');
+    setGame(createGame(selectedClass, opponentClass, playerName || 'Vector Pilot', opponentName, equippedDeckForClass(selectedClass)));
   }
 
   async function joinQueue() {
     setQueueStatus('searching');
-    setQueueMessage('Checking the JSON queue for a waiting pilot...');
+    setQueueMessage('Checking the MySQL queue for a waiting pilot...');
     try {
-      const response = await fetch('/api/matchmaking/join', {
+      const result = await apiRequest<MatchmakingResult>('/matchmaking/join', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerId: account.profile?.user.id ?? playerId, playerName, classId: selectedClass }),
       });
-      if (!response.ok) throw new Error(`Matchmaking API returned ${response.status}`);
-      const result = (await response.json()) as MatchmakingResult;
       if (result.status === 'matched' && result.match) {
         const activePlayerId = account.profile?.user.id ?? playerId;
         const opponent = result.match.players.find((player) => player.playerId !== activePlayerId);
         const opponentClass = opponent?.classId ?? randomEnemyClass(selectedClass);
         setEnemyClass(opponentClass);
         setQueueStatus('matched');
-        setQueueMessage(`Matched from JSON queue: ${opponent?.playerName ?? 'waiting pilot'}.`);
+        setQueueMessage(`Matched from MySQL queue: ${opponent?.playerName ?? 'waiting pilot'}.`);
         setRewardNotice(null);
         setGame(
           createGame(
             selectedClass,
             opponentClass,
-            playerName || 'Rift Pilot',
+            playerName || 'Vector Pilot',
             opponent?.playerName ?? 'Matched Pilot',
             equippedDeckForClass(selectedClass),
           ),
@@ -211,7 +529,7 @@ export default function App() {
         return;
       }
       setQueueStatus('queued');
-      setQueueMessage(`Queued in data/matchmaking-queue.json. Waiting pilots: ${result.waitingPlayers ?? 1}.`);
+      setQueueMessage(`Queued for matchmaking. Waiting pilots: ${result.waitingPlayers ?? 1}.`);
     } catch (error) {
       setQueueStatus('error');
       setQueueMessage(error instanceof Error ? error.message : 'Could not reach matchmaking API.');
@@ -221,23 +539,45 @@ export default function App() {
   async function cancelQueue() {
     setQueueStatus('idle');
     setQueueMessage('Removed local player from the queue if present.');
-    await fetch(`/api/matchmaking/${account.profile?.user.id ?? playerId}`, { method: 'DELETE' }).catch(() => undefined);
+    await apiRequest(`/matchmaking/${account.profile?.user.id ?? playerId}`, { method: 'DELETE' }).catch(() => undefined);
   }
 
   const activeClass = classById[selectedClass];
+
+  if (screen === 'landing' && !game) {
+    return <LandingExperience onLaunch={() => setScreen('launch')} />;
+  }
+
+  if (screen === 'lore' && !game) {
+    return <LoreBookScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} />;
+  }
 
   return (
     <main className="app-shell" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
       <AccountExperience account={account} guestAvatar={defaultGuestAvatar} destination={profileDestination} />
       {!game ? (
-        <section className="setup-screen" aria-label="Astral Rift setup">
+        <section
+          className="setup-screen launch-screen"
+          aria-label="Vector Parallax launch"
+          style={{ '--launch-art': `url(${brandAssets.launch})` } as React.CSSProperties}
+        >
+          <nav className="launch-nav" aria-label="Launch navigation">
+            <button type="button" className="link-action" onClick={() => setScreen('landing')}>
+              Intro
+            </button>
+            <button type="button" className="link-action" onClick={openStaticLoreBook}>
+              Lore Book
+            </button>
+          </nav>
           <header className="title-band">
             <div>
-              <p className="eyebrow">Original cosmic card battler</p>
-              <h1>Astral Rift</h1>
+              <img className="brand-logo" src={brandAssets.logo} alt="" />
+              <p className="eyebrow">A tactical Core battler</p>
+              <h1>Vector Parallax</h1>
+              <strong className="brand-subtitle">Convergence of the Vast</strong>
             </div>
             <p>
-              Pick a class loadout, refill open hand slots each turn, and break the rival core through its unit guard.
+              Same origin. Different trajectory. Pick a Doctrine, refill open hand slots each turn, and break the rival Core through its unit guard.
             </p>
           </header>
 
@@ -295,7 +635,7 @@ export default function App() {
               </label>
               <div className="action-row">
                 <button className="primary-action" type="button" onClick={() => startPractice()}>
-                  Practice Skirmish
+                  Begin Engagement
                 </button>
                 <button className="secondary-action" type="button" onClick={joinQueue} disabled={queueStatus === 'searching'}>
                   {queueStatus === 'queued' ? 'Check Queue' : 'Find Match'}
@@ -314,6 +654,9 @@ export default function App() {
         <GameBoard
           game={game}
           onPlayCard={(instanceId) => setGame((current) => (current ? playCard(current, instanceId) : current))}
+          onPlayCardReplacingUnit={(instanceId, unitId) =>
+            setGame((current) => (current ? playCardReplacingUnit(current, instanceId, unitId) : current))
+          }
           onSelectUnit={(unitId) => setGame((current) => (current ? selectAttacker(current, unitId) : current))}
           onAttackUnit={(unitId) => setGame((current) => (current ? attackUnit(current, unitId) : current))}
           onAttackCore={() => setGame((current) => (current ? attackCore(current) : current))}
@@ -321,23 +664,258 @@ export default function App() {
           onExit={() => {
             setGame(null);
             setRewardNotice(null);
+            setEnemyActionCue(null);
           }}
           onRestart={() => {
             setRewardNotice(null);
+            setEnemyActionCue(null);
             setGame(
               createGame(
                 selectedClass,
                 enemyClass,
-                playerName || 'Rift Pilot',
-                'Rift Echo',
+                playerName || 'Vector Pilot',
+                'Parallax Echo',
                 equippedDeckForClass(selectedClass),
               ),
             );
           }}
           rewardNotice={rewardNotice}
           onOpenQuests={(classId) => setProfileDestination({ key: Date.now(), tab: 'quests', classId })}
+          enemyActionCue={enemyActionCue}
         />
       )}
+    </main>
+  );
+}
+
+function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [muted, setMuted] = useState(() => localStorage.getItem(audioPreferenceKey) === 'muted');
+  const [volume, setVolume] = useState(0.72);
+  const [showSoundPrompt, setShowSoundPrompt] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioPrimed = useRef(false);
+  const activeSection = introSections[activeIndex];
+
+  function saveAudioPreference(preference: AudioPreference) {
+    localStorage.setItem(audioPreferenceKey, preference);
+  }
+
+  function setAudioElement(element: HTMLAudioElement | null) {
+    if (element && !audioPrimed.current) {
+      element.defaultMuted = muted;
+      element.muted = muted;
+      element.volume = volume;
+      audioPrimed.current = true;
+    }
+    audioRef.current = element;
+  }
+
+  function startAudio(promptOnBlock = true) {
+    const audio = audioRef.current;
+    if (!audio || muted) return Promise.resolve(false);
+    audio.volume = volume;
+    audio.muted = false;
+    return audio.play()
+      .then(() => {
+        audio.volume = volume;
+        audio.muted = false;
+        setShowSoundPrompt(false);
+        return true;
+      })
+      .catch(() => {
+        if (promptOnBlock) setShowSoundPrompt(true);
+        return false;
+      });
+  }
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % introSections.length);
+    }, 9000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!audioRef.current) return;
+    const audio = audioRef.current;
+    audio.volume = volume;
+    audio.muted = muted;
+    if (!muted) startAudio();
+  }, [muted, volume]);
+
+  useEffect(() => {
+    const playAudio = () => {
+      startAudio(false);
+    };
+    playAudio();
+    window.addEventListener('pointerdown', playAudio, { once: true });
+    window.addEventListener('keydown', playAudio, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', playAudio);
+      window.removeEventListener('keydown', playAudio);
+    };
+  }, [muted, volume]);
+
+  function toggleAudio() {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    saveAudioPreference(nextMuted ? 'muted' : 'enabled');
+    if (nextMuted) {
+      setShowSoundPrompt(false);
+      if (audioRef.current) audioRef.current.muted = true;
+      return;
+    }
+    startAudio();
+  }
+
+  function handleVolumeChange(value: number) {
+    setVolume(value);
+    setMuted(value <= 0);
+    saveAudioPreference(value <= 0 ? 'muted' : 'enabled');
+    if (value > 0) startAudio();
+  }
+
+  function enableSound() {
+    setMuted(false);
+    saveAudioPreference('enabled');
+    startAudio();
+  }
+
+  function keepMuted() {
+    setMuted(true);
+    setShowSoundPrompt(false);
+    saveAudioPreference('muted');
+    if (audioRef.current) audioRef.current.muted = true;
+  }
+
+  return (
+    <main className="landing-experience">
+      {introSections.map((section, index) => (
+        <div
+          className={`landing-scene ${index === activeIndex ? 'active' : ''}`}
+          key={section.id}
+          style={{ '--landing-art': `url(${section.art})` } as React.CSSProperties}
+          aria-hidden="true"
+        />
+      ))}
+      <audio
+        ref={setAudioElement}
+        src={brandAssets.music}
+        loop
+        autoPlay
+        playsInline
+        preload="auto"
+        onCanPlay={() => startAudio()}
+        onLoadedData={() => startAudio()}
+      />
+      <div className="audio-control">
+        <button type="button" className="audio-toggle" onClick={toggleAudio} aria-label={muted ? 'Unmute music' : 'Mute music'} aria-pressed={!muted}>
+          <span className="material-audio-icon" aria-hidden="true">
+            {muted ? (
+              <svg viewBox="0 0 24 24" role="img">
+                <path d="M16.5 12c0-1.77-1-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73L16.25 17 17.52 15.73 4.27 3ZM12 4 9.91 6.09 12 8.18V4Z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" role="img">
+                <path d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3c0-1.77-1-3.29-2.5-4.03v8.05c1.5-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z" />
+              </svg>
+            )}
+          </span>
+        </button>
+        <label className="volume-tray">
+          <span>Volume</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={muted ? 0 : volume}
+            onChange={(event) => handleVolumeChange(Number(event.target.value))}
+            aria-label="Music volume"
+          />
+        </label>
+      </div>
+      {showSoundPrompt ? (
+        <section className="sound-toast" role="status" aria-live="polite">
+          <strong>Enable soundtrack?</strong>
+          <span>Your browser needs one tap before it can play audio.</span>
+          <div>
+            <button type="button" onClick={enableSound}>
+              Enable sound
+            </button>
+            <button type="button" onClick={keepMuted}>
+              Keep muted
+            </button>
+          </div>
+        </section>
+      ) : null}
+      <section className="landing-panel" aria-live="polite">
+        <header className="landing-title">
+          <h1>Vector Parallax</h1>
+          <p className="landing-subtitle">Convergence of the Vast</p>
+        </header>
+        <div className="landing-copy">
+          <span>{activeSection.kicker}</span>
+          <p className="landing-narrative">
+            <strong>{activeSection.title}.</strong> {activeSection.copy}
+          </p>
+          <div className="landing-progress" aria-label={`Scene ${activeIndex + 1} of ${introSections.length}`}>
+            {introSections.map((section, index) => (
+              <span
+                key={section.id}
+                className={index === activeIndex ? 'active' : ''}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+      <button type="button" className="skip-launch-button" onClick={onLaunch}>
+        Skip to Launch
+      </button>
+    </main>
+  );
+}
+
+function LoreBookScreen({ onLaunch, onLanding }: { onLaunch: () => void; onLanding: () => void }) {
+  return (
+    <main className="lore-page">
+      <nav className="lore-page-actions" aria-label="Lore navigation">
+        <button type="button" className="secondary-action" onClick={onLanding}>
+          Intro
+        </button>
+        <button type="button" className="primary-action" onClick={onLaunch}>
+          Launch
+        </button>
+      </nav>
+      <header className="lore-hero">
+        <img className="brand-logo" src={brandAssets.logo} alt="" />
+        <p className="eyebrow">Lore Book</p>
+        <h1>Vector Parallax</h1>
+        <p className="brand-subtitle">Convergence of the Vast</p>
+        <p className="tagline">Same origin. Different trajectory. The Vast are converging on reality. The Vectors who carry them are splitting apart.</p>
+      </header>
+      <div className="lore-book-layout">
+        <aside className="lore-toc">
+          <h2>Contents</h2>
+          {loreChapters.map((chapter) => (
+            <a key={chapter.id} href={`#${chapter.id}`}>
+              {chapter.title}
+            </a>
+          ))}
+        </aside>
+        <section className="lore-chapters">
+          {loreChapters.map((chapter) => (
+            <article className="lore-chapter" id={chapter.id} key={chapter.id}>
+              <h2>{chapter.title}</h2>
+              {chapter.body.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+              {chapter.quote ? <blockquote>{chapter.quote}</blockquote> : null}
+            </article>
+          ))}
+        </section>
+      </div>
     </main>
   );
 }
@@ -345,6 +923,7 @@ export default function App() {
 interface GameBoardProps {
   game: GameState;
   onPlayCard: (instanceId: string) => void;
+  onPlayCardReplacingUnit: (instanceId: string, unitId: string) => void;
   onSelectUnit: (unitId: string) => void;
   onAttackUnit: (unitId: string) => void;
   onAttackCore: () => void;
@@ -353,11 +932,13 @@ interface GameBoardProps {
   onRestart: () => void;
   rewardNotice: RewardNotice | null;
   onOpenQuests: (classId: ClassId) => void;
+  enemyActionCue: EnemyActionCue | null;
 }
 
 function GameBoard({
   game,
   onPlayCard,
+  onPlayCardReplacingUnit,
   onSelectUnit,
   onAttackUnit,
   onAttackCore,
@@ -366,19 +947,48 @@ function GameBoard({
   onRestart,
   rewardNotice,
   onOpenQuests,
+  enemyActionCue,
 }: GameBoardProps) {
+  const [replacementCardId, setReplacementCardId] = useState<string | null>(null);
   const playerClass = classById[game.player.classId];
   const enemyClass = classById[game.enemy.classId];
   const selectedUnit = game.player.board.find((unit) => unit.uid === game.selectedAttackerId);
   const isPlayerTurn = game.turn === 'player' && !game.winner;
   const enemyCoreOpen = coreIsAttackable(game.enemy);
+  const replacementCard = replacementCardId ? game.player.hand.find((card) => card.instanceId === replacementCardId) : null;
+  const replacementName = replacementCard ? cardById[replacementCard.cardId]?.name : null;
+
+  useEffect(() => {
+    if (!replacementCardId) return;
+    const stillAvailable = game.turn === 'player' && !game.winner && game.player.hand.some((card) => card.instanceId === replacementCardId);
+    if (!stillAvailable) setReplacementCardId(null);
+  }, [game, replacementCardId]);
+
+  function handlePlayCard(handCard: HandCard) {
+    const card = cardById[handCard.cardId];
+    if (card.kind === 'unit' && game.player.board.length >= 5) {
+      setReplacementCardId((current) => (current === handCard.instanceId ? null : handCard.instanceId));
+      return;
+    }
+    setReplacementCardId(null);
+    onPlayCard(handCard.instanceId);
+  }
+
+  function handlePlayerUnitClick(unitId: string) {
+    if (replacementCardId) {
+      onPlayCardReplacingUnit(replacementCardId, unitId);
+      setReplacementCardId(null);
+      return;
+    }
+    onSelectUnit(unitId);
+  }
 
   return (
-    <section className="game-screen" aria-label="Astral Rift battlefield">
+    <section className="game-screen" aria-label="Vector Parallax battlefield">
       <header className="game-topbar">
         <div>
           <p className="eyebrow">Round {game.round}</p>
-          <h1>{game.winner ? `${game.winner === 'player' ? game.player.name : game.enemy.name} wins` : 'Rift engagement'}</h1>
+          <h1>{game.winner ? `${game.winner === 'player' ? game.player.name : game.enemy.name} wins` : 'Core engagement'}</h1>
         </div>
         <div className="topbar-actions">
           <button type="button" className="secondary-action" onClick={onRestart}>
@@ -415,7 +1025,9 @@ function GameBoard({
 
           <div className="turn-ribbon">
             <span className={isPlayerTurn ? 'ready-dot' : 'busy-dot'} />
-            {game.winner
+            {replacementName
+              ? `Choose a unit to burn for ${replacementName}`
+              : game.winner
               ? 'Match complete'
               : isPlayerTurn
                 ? selectedUnit
@@ -423,6 +1035,8 @@ function GameBoard({
                   : 'Your action phase'
                 : 'Rival action phase'}
           </div>
+
+          {enemyActionCue ? <EnemyActionReveal cue={enemyActionCue} /> : null}
 
           <div className={`lane player-lane ${game.player.board.length === 0 ? 'empty' : ''}`} aria-label="Player units">
             {game.player.board.length === 0 ? <EmptyLane label="Deploy a unit to claim the lane" /> : null}
@@ -432,8 +1046,9 @@ function GameBoard({
                 unit={unit}
                 side="player"
                 selected={game.selectedAttackerId === unit.uid}
-                canTarget={isPlayerTurn && unit.canAttack && unitPower(unit) > 0}
-                onClick={() => onSelectUnit(unit.uid)}
+                replacing={Boolean(replacementCardId)}
+                canTarget={Boolean(replacementCardId) || (isPlayerTurn && unit.canAttack && unitPower(unit) > 0)}
+                onClick={() => handlePlayerUnitClick(unit.uid)}
               />
             ))}
           </div>
@@ -499,11 +1114,22 @@ function GameBoard({
               key={handCard.instanceId}
               handCard={handCard}
               game={game}
-              onPlay={() => onPlayCard(handCard.instanceId)}
+              replacing={replacementCardId === handCard.instanceId}
+              onPlay={() => handlePlayCard(handCard)}
             />
           ))}
         </div>
       </footer>
+      {game.winner ? (
+        <div className="play-again-popover" role="status" aria-live="polite">
+          <p className="eyebrow">Match complete</p>
+          <strong>{game.winner === 'player' ? 'Victory secured' : 'Parallax echo prevailed'}</strong>
+          <span>Run the same class matchup again with your current deck.</span>
+          <button type="button" className="primary-action" onClick={onRestart}>
+            Play again
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -563,26 +1189,53 @@ function EmptyLane({ label }: { label: string }) {
   return <div className="empty-lane">{label}</div>;
 }
 
+function EnemyActionReveal({ cue }: { cue: EnemyActionCue }) {
+  const card = cue.cardId ? cardById[cue.cardId] : null;
+  if (card) {
+    return (
+      <section className={`enemy-action-reveal ${card.kind} ${card.rarity}`} aria-live="polite">
+        <img src={card.art} alt="" />
+        <div>
+          <p className="eyebrow">Rival selects {card.kind === 'unit' ? 'unit' : 'ability'}</p>
+          <strong>{card.name}</strong>
+          <span>{card.cost} charge / {card.role}</span>
+          <small>{card.text}</small>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="enemy-action-reveal compact" aria-live="polite">
+      <div>
+        <p className="eyebrow">{cue.mode === 'attack' ? 'Rival combat' : 'Rival turn'}</p>
+        <strong>{cue.mode === 'attack' ? 'Enemy unit attacks' : 'Returning initiative'}</strong>
+      </div>
+    </section>
+  );
+}
+
 function UnitCard({
   unit,
   side,
   selected,
+  replacing = false,
   canTarget,
   onClick,
 }: {
   unit: UnitInstance;
   side: 'player' | 'enemy';
   selected: boolean;
+  replacing?: boolean;
   canTarget: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      className={`unit-card ${unit.rarity} ${side} ${selected ? 'selected' : ''} ${canTarget ? 'targetable' : ''}`}
+      className={`unit-card ${unit.rarity} ${side} ${selected ? 'selected' : ''} ${replacing ? 'replacement-target' : ''} ${canTarget ? 'targetable' : ''}`}
       onClick={onClick}
       disabled={!canTarget}
-      aria-label={`${side === 'player' ? 'Select' : 'Attack'} ${unit.name}`}
+      aria-label={`${replacing ? 'Replace' : side === 'player' ? 'Select' : 'Attack'} ${unit.name}`}
     >
       <img src={unit.art} alt="" />
       <span className="unit-name">{unit.name}</span>
@@ -601,18 +1254,28 @@ function UnitCard({
   );
 }
 
-function HandCardView({ handCard, game, onPlay }: { handCard: HandCard; game: GameState; onPlay: () => void }) {
+function HandCardView({
+  handCard,
+  game,
+  replacing,
+  onPlay,
+}: {
+  handCard: HandCard;
+  game: GameState;
+  replacing: boolean;
+  onPlay: () => void;
+}) {
   const card = cardById[handCard.cardId];
   const boardFull = card.kind === 'unit' && game.player.board.length >= 5;
-  const canPlay = game.turn === 'player' && !game.winner && game.player.charge >= card.cost && !boardFull;
+  const canPlay = game.turn === 'player' && !game.winner && game.player.charge >= card.cost;
 
   return (
     <button
       type="button"
-      className={`hand-card ${card.kind} ${card.rarity} ${canPlay ? '' : 'disabled'}`}
+      className={`hand-card ${card.kind} ${card.rarity} ${replacing ? 'selected-for-replace' : ''} ${canPlay ? '' : 'disabled'}`}
       onClick={onPlay}
       disabled={!canPlay}
-      aria-label={`Play ${card.kind === 'unit' ? 'unit' : 'ability'} ${card.name}`}
+      aria-label={`${boardFull ? 'Choose replacement for' : 'Play'} ${card.kind === 'unit' ? 'unit' : 'ability'} ${card.name}`}
     >
       <span className={`card-kind ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</span>
       {card.rarity !== 'standard' ? <span className={`card-rarity ${card.rarity}`}>{card.rarity}</span> : null}
@@ -621,6 +1284,7 @@ function HandCardView({ handCard, game, onPlay }: { handCard: HandCard; game: Ga
       <span className="card-title">{card.name}</span>
       <span className="card-role">{card.role}</span>
       <span className="card-text">{card.text}</span>
+      {boardFull ? <span className="card-replace-hint">Replace a unit</span> : null}
       {card.kind === 'unit' ? (
         <span className="card-stats">
           {card.attack} strike / {card.guard} guard
