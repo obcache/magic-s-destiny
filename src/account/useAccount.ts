@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ClassId } from '../game/types';
 import { apiRequest } from './api';
-import type { AccountProfile, MatchRewardResult } from './types';
+import type { AccountProfile, LeaderboardResponse, MatchRewardResult, UserSettings } from './types';
 
 type AccountStatus = 'loading' | 'guest' | 'authenticated' | 'unavailable';
 
@@ -36,14 +36,17 @@ export interface AccountController {
   logout: () => Promise<void>;
   updateDisplayName: (displayName: string) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
-  saveDeck: (classId: ClassId, name: string, cardIds: string[], deckId?: string) => Promise<void>;
+  updateSettings: (settings: Partial<UserSettings>) => Promise<void>;
+  saveDeck: (classId: ClassId, name: string, cardIds: string[], deckId?: string, modifierIds?: string[]) => Promise<void>;
   equipDeck: (classId: ClassId, target: 'default' | string) => Promise<void>;
   claimQuest: (questId: string, classId: ClassId) => Promise<QuestClaimResponse['reward']>;
+  fetchLeaderboard: (metric: 'xp' | 'pve' | 'pvp', classId?: ClassId | 'global') => Promise<LeaderboardResponse>;
   recordMatch: (details: {
     matchId: string;
     classId: ClassId;
     won: boolean;
     rounds: number;
+    mode?: 'pve' | 'pvp';
   }) => Promise<MatchRewardResult>;
 }
 
@@ -167,12 +170,25 @@ export function useAccount(): AccountController {
     [run],
   );
 
+  const updateSettings = useCallback(
+    async (settings: Partial<UserSettings>) => {
+      await run('settings', async () => {
+        const response = await apiRequest<ProfileResponse>('/profile/settings', {
+          method: 'PATCH',
+          body: JSON.stringify(settings),
+        });
+        setProfile(response.profile);
+      });
+    },
+    [run],
+  );
+
   const saveDeck = useCallback(
-    async (classId: ClassId, name: string, cardIds: string[], deckId?: string) => {
+    async (classId: ClassId, name: string, cardIds: string[], deckId?: string, modifierIds: string[] = []) => {
       await run('deck', async () => {
         const response = await apiRequest<ProfileResponse>(`/decks/${classId}`, {
           method: 'PUT',
-          body: JSON.stringify({ name, cardIds, deckId }),
+          body: JSON.stringify({ name, cardIds, deckId, modifierIds }),
         });
         setProfile(response.profile);
       });
@@ -206,8 +222,14 @@ export function useAccount(): AccountController {
     [run],
   );
 
+  const fetchLeaderboard = useCallback(
+    (metric: 'xp' | 'pve' | 'pvp', classId: ClassId | 'global' = 'global') =>
+      apiRequest<LeaderboardResponse>(`/leaderboards?metric=${encodeURIComponent(metric)}&classId=${encodeURIComponent(classId)}`),
+    [],
+  );
+
   const recordMatch = useCallback(
-    async (details: { matchId: string; classId: ClassId; won: boolean; rounds: number }) => {
+    async (details: { matchId: string; classId: ClassId; won: boolean; rounds: number; mode?: 'pve' | 'pvp' }) => {
       const response = await apiRequest<MatchRewardResult>('/progression/matches', {
         method: 'POST',
         body: JSON.stringify(details),
@@ -232,9 +254,11 @@ export function useAccount(): AccountController {
     logout,
     updateDisplayName,
     uploadAvatar,
+    updateSettings,
     saveDeck,
     equipDeck,
     claimQuest,
+    fetchLeaderboard,
     recordMatch,
   };
 }

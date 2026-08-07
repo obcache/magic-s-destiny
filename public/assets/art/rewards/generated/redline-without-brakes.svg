@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 384" role="img" aria-label="Redline Without Brakes">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#ffd36e" stop-opacity=".48"/><stop offset=".46" stop-color="#ff9356" stop-opacity=".2"/><stop offset="1" stop-color="#050713"/></radialGradient>
+    <linearGradient id="l" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ff9356"/><stop offset=".55" stop-color="#61efff"/><stop offset="1" stop-color="#ab7cff"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="256" height="384" rx="18" fill="url(#g)"/>
+  <rect x="10" y="10" width="236" height="364" rx="14" fill="none" stroke="url(#l)" stroke-width="2" opacity=".8"/>
+  <path d="M41 52 C96 88 160 20 215 66" stroke="#ff9356" stroke-width="1.5" opacity=".34" fill="none"/><path d="M64 94 C96 130 160 62 196 108" stroke="#61efff" stroke-width="1.5" opacity=".34" fill="none"/><path d="M87 136 C96 172 160 104 177 150" stroke="#ff9356" stroke-width="1.5" opacity=".34" fill="none"/><path d="M38 178 C96 214 160 146 230 192" stroke="#61efff" stroke-width="1.5" opacity=".34" fill="none"/><path d="M61 220 C96 256 160 188 211 234" stroke="#ff9356" stroke-width="1.5" opacity=".34" fill="none"/><path d="M84 262 C96 298 160 230 192 276" stroke="#61efff" stroke-width="1.5" opacity=".34" fill="none"/><path d="M35 304 C96 340 160 272 173 318" stroke="#ff9356" stroke-width="1.5" opacity=".34" fill="none"/>
+  <g filter="url(#glow)" transform="translate(0 30)"><path d="M128 24 L178 78 L252 90 L198 142 L212 218 L128 184 L44 218 L58 142 L4 90 L78 78 Z" fill="none" stroke="url(#l)" stroke-width="7" stroke-linejoin="round" opacity=".9"/><path d="M28 128 C72 48 184 48 228 128 C184 208 72 208 28 128 Z" fill="none" stroke="#ffd36e" stroke-width="3" stroke-linejoin="round" opacity=".86"/></g>
+  <circle cx="123" cy="226" r="2" fill="#ff9356" opacity=".75"/><circle cx="170" cy="293" r="3" fill="#61efff" opacity=".75"/><circle cx="217" cy="60" r="4" fill="#ff9356" opacity=".75"/><circle cx="64" cy="127" r="2" fill="#61efff" opacity=".75"/><circle cx="111" cy="194" r="3" fill="#ff9356" opacity=".75"/><circle cx="158" cy="261" r="4" fill="#61efff" opacity=".75"/><circle cx="205" cy="328" r="2" fill="#ff9356" opacity=".75"/><circle cx="52" cy="95" r="3" fill="#61efff" opacity=".75"/><circle cx="99" cy="162" r="4" fill="#ff9356" opacity=".75"/><circle cx="146" cy="229" r="2" fill="#61efff" opacity=".75"/>
+  <path d="M24 326 H232" stroke="url(#l)" stroke-width="2" opacity=".65"/>
+  <text x="128" y="350" fill="#ffffff" font-family="Arial, sans-serif" font-size="13" font-weight="800" text-anchor="middle">Redline Without Brakes</text>
+</svg>

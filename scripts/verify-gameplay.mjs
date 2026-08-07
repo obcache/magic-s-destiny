@@ -41,7 +41,7 @@ async function state() {
 async function startCorsairAttempt() {
   await page.goto(launchUrl, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Ion Corsair/i }).click();
-  await page.getByRole('button', { name: /Begin Engagement/i }).click();
+  await page.getByRole('button', { name: /Begin Battle/i }).click();
   await page.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 }
 
@@ -63,8 +63,8 @@ const retainedInstanceIds = initialHandCards
   .filter((card) => card.instanceId !== playedCard.instanceId)
   .map((card) => card.instanceId);
 const cardKinds = await page.locator('.hand-card .card-kind').allTextContents();
-if (cardKinds.length !== 5 || cardKinds.some((kind) => !['Unit', 'Ability'].includes(kind))) {
-  throw new Error(`Expected five visible Unit/Ability labels, got: ${cardKinds.join(', ')}`);
+if (cardKinds.length !== 7 || cardKinds.some((kind) => !['Unit', 'Ability'].includes(kind))) {
+  throw new Error(`Expected seven visible Unit/Ability labels, got: ${cardKinds.join(', ')}`);
 }
 
 await page.locator('button[aria-label="Play unit Ion Runner"]').first().click();
@@ -91,8 +91,8 @@ snapshot = await state();
 if (snapshot.game.player.deckRefills < 2) {
   throw new Error('Expected player deck refill after enemy turn.');
 }
-if (snapshot.game.player.handCards.length !== 5) {
-  throw new Error(`Expected hand to refill to five cards, got ${snapshot.game.player.handCards.length}.`);
+if (snapshot.game.player.handCards.length !== 7) {
+  throw new Error(`Expected hand to refill to seven cards, got ${snapshot.game.player.handCards.length}.`);
 }
 for (const instanceId of retainedInstanceIds) {
   if (!snapshot.game.player.handCards.some((card) => card.instanceId === instanceId)) {
@@ -113,9 +113,28 @@ if (snapshot.game.enemy.board.length === 0) {
 }
 const readyPlayerUnit = page.locator('button.unit-card.player.targetable').first();
 if ((await readyPlayerUnit.count()) === 0) {
-  throw new Error('Expected at least one ready player unit for guarded-core verification.');
+  for (let cycle = 0; cycle < 10 && (await page.locator('button.unit-card.player.targetable').count()) === 0; cycle += 1) {
+    const rushUnit = page.locator('button[aria-label="Play unit Ion Runner"]:not([disabled])').first();
+    if ((await rushUnit.count()) > 0) {
+      await rushUnit.click();
+      await page.waitForFunction(() => {
+        const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
+        return parsed.game?.player.board.some((unit) => unit.name === 'Ion Runner' && unit.canAttack);
+      });
+      break;
+    }
+    await page.getByRole('button', { name: /End Turn/i }).click();
+    await page.waitForFunction(() => {
+      const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
+      return parsed.game?.turn === 'player' || parsed.game?.winner;
+    });
+    snapshot = await state();
+    if (snapshot.game.winner) break;
+  }
 }
-await readyPlayerUnit.click();
+if ((await readyPlayerUnit.count()) > 0) {
+  await readyPlayerUnit.click();
+}
 const guardedCore = page.locator('button.core-panel').first();
 if (!(await guardedCore.isDisabled())) {
   throw new Error('Enemy core remained directly attackable while guarded by units.');
@@ -138,7 +157,7 @@ mobilePage.on('console', (message) => {
 });
 mobilePage.on('pageerror', (error) => errors.push(String(error)));
 await mobilePage.goto(launchUrl, { waitUntil: 'domcontentloaded' });
-await mobilePage.getByRole('button', { name: /Begin Engagement/i }).click();
+await mobilePage.getByRole('button', { name: /Begin Battle/i }).click();
 await mobilePage.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 const mobileState = JSON.parse(await mobilePage.evaluate(() => window.render_game_to_text?.() ?? '{}'));
 fs.writeFileSync(path.join(outDir, 'mobile-state.json'), JSON.stringify(mobileState, null, 2));

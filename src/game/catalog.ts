@@ -1,5 +1,6 @@
 import rewardCardData from '../../data/reward-cards.json';
-import type { CardDefinition, CardEffect, ClassDefinition, ClassId } from './types';
+import modifierData from '../../data/vector-modifiers.json';
+import type { CardDefinition, CardEffect, ClassDefinition, ClassId, ModifierDefinition } from './types';
 
 const assetUrl = (path: string) => {
   const relative = `${import.meta.env?.BASE_URL ?? './'}${path}`;
@@ -128,7 +129,7 @@ const standardCards: Array<Omit<CardDefinition, 'rarity'>> = [
     art: art.redraw,
     role: 'hand reset',
     tags: ['ability', 'redraw'],
-    text: 'Burn your hand and redraw five cards from your active deck.',
+    text: 'Burn your hand and redraw seven cards from your active deck.',
     effects: [{ type: 'redrawHand' }],
   },
   {
@@ -242,7 +243,7 @@ const standardCards: Array<Omit<CardDefinition, 'rarity'>> = [
     art: art.redraw,
     role: 'hand reset',
     tags: ['ability', 'redraw'],
-    text: 'Burn your hand and redraw five cards from your active deck.',
+    text: 'Burn your hand and redraw seven cards from your active deck.',
     effects: [{ type: 'redrawHand' }],
   },
   {
@@ -322,7 +323,7 @@ const standardCards: Array<Omit<CardDefinition, 'rarity'>> = [
     art: art.redraw,
     role: 'hand reset',
     tags: ['ability', 'redraw'],
-    text: 'Burn your hand and redraw five cards from your active deck.',
+    text: 'Burn your hand and redraw seven cards from your active deck.',
     effects: [{ type: 'redrawHand' }],
   },
   {
@@ -361,13 +362,14 @@ type SummonEffect = Extract<CardEffect, { type: 'summonShard' }>;
 type RewardEffect = Exclude<CardEffect, SummonEffect> | (Omit<SummonEffect, 'art'> & { artKey: keyof typeof art });
 type RewardCardRecord = Omit<CardDefinition, 'art' | 'effects'> & {
   artKey: keyof typeof art;
+  art?: string;
   effects: RewardEffect[];
 };
 
 export const rewardCards: CardDefinition[] = (rewardCardData as RewardCardRecord[]).map(
   ({ artKey, effects, ...card }) => ({
     ...card,
-    art: assetUrl(`assets/art/rewards/${card.id}.webp`),
+    art: assetUrl(card.art ?? `assets/art/rewards/${card.id}.webp`),
     effects: effects.map((effect) => {
       if (effect.type !== 'summonShard') return effect;
       const { artKey: summonArtKey, ...summonEffect } = effect;
@@ -375,6 +377,15 @@ export const rewardCards: CardDefinition[] = (rewardCardData as RewardCardRecord
     }) as CardEffect[],
   }),
 );
+
+type ModifierRecord = Omit<ModifierDefinition, 'art'> & { art: string };
+
+export const modifiers: ModifierDefinition[] = (modifierData as ModifierRecord[]).map((modifier) => ({
+  ...modifier,
+  art: assetUrl(modifier.art),
+}));
+
+export const modifierById = Object.fromEntries(modifiers.map((modifier) => [modifier.id, modifier])) as Record<string, ModifierDefinition>;
 
 export const cards: CardDefinition[] = [
   ...standardCards.map((card) => ({ ...card, rarity: 'standard' as const })),

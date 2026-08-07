@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccountExperience } from './account/ProfilePanel';
 import type { ProfileDestination } from './account/ProfilePanel';
-import { apiRequest } from './account/api';
+import { apiRequest, apiUrl } from './account/api';
+import type { LeaderboardResponse, LeaderboardRow } from './account/types';
 import { useAccount } from './account/useAccount';
-import { arenaArt, cardById, classById, classes, defaultGuestAvatar } from './game/catalog';
+import { arenaArt, cardById, cards, classById, classes, defaultDeckForClass, defaultGuestAvatar, modifierById, rewardCards } from './game/catalog';
 import {
   attackCore,
   attackUnit,
@@ -22,7 +23,15 @@ import {
   summarizeState,
   unitPower,
 } from './game/engine';
-import type { ClassId, CombatantState, GameState, HandCard, UnitInstance } from './game/types';
+import {
+  loadSoundtrackCatalog,
+  scoreGameplayIntensity,
+  selectSoundtrackSegment,
+  type SoundtrackSegment,
+  type SoundtrackTrack,
+} from './game/soundtrack';
+import { FullCardPreview, cardForPreview } from './game/CardPreview';
+import type { CardDefinition, ClassId, CombatantState, GameState, HandCard, Side, UnitInstance } from './game/types';
 
 type QueueStatus = 'idle' | 'searching' | 'queued' | 'matched' | 'error';
 
@@ -32,13 +41,47 @@ interface QueuePlayer {
   classId: ClassId;
 }
 
+type MatchStatus = 'active' | 'complete' | 'reserved' | 'forfeit' | 'timeout';
+
 interface MatchmakingResult {
   status: 'queued' | 'matched';
   waitingPlayers?: number;
   match?: {
     matchId: string;
-    players: QueuePlayer[];
+    status?: MatchStatus;
+    players: Array<QueuePlayer & { side?: Side; joinedAt?: string }>;
+    state?: GameState;
+    turnDeadlineMs?: number | null;
+    serverTimeMs?: number;
+    endedReason?: string | null;
   };
+}
+
+type MatchmakingMatch = NonNullable<MatchmakingResult['match']>;
+
+interface MatchStateResponse {
+  matchId: string;
+  status: MatchStatus;
+  players: Array<QueuePlayer & { side: Side; joinedAt?: string }>;
+  youAre: Side;
+  currentPlayerId: string | null;
+  winnerPlayerId?: string | null;
+  endedReason?: 'victory' | 'forfeit' | 'timeout' | null;
+  turnDeadlineMs?: number | null;
+  serverTimeMs?: number;
+  state: GameState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface PvpSession {
+  matchId: string;
+  playerId: string;
+  side?: Side;
+  status?: MatchStatus;
+  turnDeadlineMs?: number | null;
+  serverTimeOffsetMs?: number;
+  endedReason?: string | null;
 }
 
 interface SnapshotRef {
@@ -52,17 +95,30 @@ interface RewardNotice {
   title: string;
   detail: string;
   questClassId?: ClassId;
+  inventoryClassId?: ClassId;
+  itemId?: string;
 }
 
-interface EnemyActionCue {
+interface EnemyActionStep {
+  id: string;
   mode: 'card' | 'attack' | 'end';
   cardId?: string;
+  state: 'revealed' | 'dimmed';
+  tone: 'buff' | 'debuff' | 'strike' | 'shield' | 'charge' | 'control' | 'summon' | 'neutral';
 }
 
-type AppScreen = 'landing' | 'launch' | 'lore';
+type AppScreen = 'landing' | 'launch' | 'lore' | 'codex' | 'leaderboards';
 type AudioPreference = 'enabled' | 'muted';
 
 const audioPreferenceKey = 'vector-parallax-audio-preference';
+const gameplaySoundtrackMutedKey = 'vector-parallax-gameplay-soundtrack-muted';
+const gameplaySoundtrackVolumeKey = 'vector-parallax-gameplay-soundtrack-volume';
+const gameplayTipsPreferencePrefix = 'vector-parallax-gameplay-tips-hidden';
+const secondChancePrefix = 'vector-parallax-recast-fate';
+const secondChanceDurationMs = 30 * 60 * 1000;
+const minimumSoundtrackSegmentMs = 30000;
+const minimumSoundtrackSegmentRatio = 0.9;
+const defaultUserSettings = { helpMode: false, autoEndTurn: false, opponentPlaySpeed: 1 };
 
 const assetUrl = (path: string) => {
   const relative = `${import.meta.env?.BASE_URL ?? './'}${path}`;
@@ -301,6 +357,14 @@ const loreChapters = [
     ],
   },
   {
+    id: 'modifier-disciplines',
+    title: 'Studies, Modifications, and Artifacts',
+    body: [
+      'Passive disciplines are deeper than deck cards. They change the Vector\'s stance before the first pattern is chosen, which is why only three can remain coherent around a Core at once.',
+      'Arcanists equip Areas of Study, Broodminds cultivate Genetic Modifications, and Corsairs carry Artifacts. Each is a lore-specific way to make a class burden useful without erasing the danger that created it.',
+    ],
+  },
+  {
     id: 'glossary',
     title: 'Glossary',
     body: [
@@ -319,35 +383,110 @@ function getOrCreatePlayerId() {
   return created;
 }
 
+function readSecondChancePenalty(key: string) {
+  const stored = localStorage.getItem(key);
+  if (!stored) return 0;
+  try {
+    const parsed = JSON.parse(stored) as { penalty?: number; expiresAt?: number };
+    if (!parsed.expiresAt || parsed.expiresAt <= Date.now()) {
+      localStorage.removeItem(key);
+      return 0;
+    }
+    return Math.max(0, Math.min(6, Number(parsed.penalty) || 0));
+  } catch {
+    localStorage.removeItem(key);
+    return 0;
+  }
+}
+
+function writeSecondChancePenalty(key: string, penalty: number) {
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      penalty: Math.max(0, Math.min(6, penalty)),
+      expiresAt: Date.now() + secondChanceDurationMs,
+    }),
+  );
+}
+
 function randomEnemyClass(playerClass: ClassId): ClassId {
   const options = classes.map((classDef) => classDef.id).filter((classId) => classId !== playerClass);
   return options[Math.floor(Math.random() * options.length)];
 }
 
+function shuffled<T>(items: T[]): T[] {
+  return [...items].sort(() => Math.random() - 0.5);
+}
+
+function scaledAiDeckForClass(classId: ClassId, rating = 1000) {
+  const deck = defaultDeckForClass(classId);
+  const bonusCards = [
+    ...(rating >= 1100 ? shuffled(rewardCards.filter((card) => card.classId === classId && card.rarity === 'rare')).slice(0, 3) : []),
+    ...(rating >= 1350 ? shuffled(rewardCards.filter((card) => card.classId === classId && card.rarity === 'legendary')).slice(0, 3) : []),
+    ...(rating >= 1700 ? shuffled(rewardCards.filter((card) => card.classId === classId && card.rarity === 'exotic')).slice(0, 2) : []),
+    ...(rating >= 2100 ? shuffled(rewardCards.filter((card) => card.classId === classId && card.rarity !== 'rare')).slice(0, 2) : []),
+  ];
+  if (bonusCards.length === 0) return deck;
+  return [...deck.slice(0, Math.max(0, deck.length - bonusCards.length)), ...bonusCards.map((card) => card.id)];
+}
+
+function viewStateForSide(state: GameState, side: Side): GameState {
+  if (side === 'player') return state;
+  return {
+    ...state,
+    turn: state.turn === 'player' ? 'enemy' : 'player',
+    winner: state.winner ? (state.winner === 'player' ? 'enemy' : 'player') : null,
+    player: { ...state.enemy, side: 'player' },
+    enemy: { ...state.player, side: 'enemy' },
+  };
+}
+
+function enemyStepTone(cardId?: string): EnemyActionStep['tone'] {
+  if (!cardId) return 'neutral';
+  const card = cardById[cardId];
+  if (!card) return 'neutral';
+  const effectTypes = new Set(card.effects.map((effect) => effect.type));
+  if (effectTypes.has('summonShard')) return 'summon';
+  if (effectTypes.has('debuffEnemies') || effectTypes.has('vulnerable')) return 'debuff';
+  if (effectTypes.has('stunStrongest')) return 'control';
+  if (effectTypes.has('damage')) return 'strike';
+  if (effectTypes.has('buffAllies') || effectTypes.has('buffNewest')) return 'buff';
+  if (effectTypes.has('shield') || effectTypes.has('heal')) return 'shield';
+  if (effectTypes.has('gainCharge') || effectTypes.has('redrawHand')) return 'charge';
+  return 'neutral';
+}
+
 export default function App() {
   const playerId = useMemo(getOrCreatePlayerId, []);
+  const guestPilotName = useMemo(() => `Guest ${playerId.slice(-4).toUpperCase()}`, [playerId]);
   const account = useAccount();
   const [screen, setScreenState] = useState<AppScreen>(() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get('screen');
-    return requested === 'launch' || requested === 'lore' ? requested : 'landing';
+    return requested === 'launch' || requested === 'lore' || requested === 'codex' || requested === 'leaderboards' ? requested : 'landing';
   });
-  const [playerName, setPlayerName] = useState('Vector Pilot');
   const [selectedClass, setSelectedClass] = useState<ClassId>('starforged');
   const [enemyClass, setEnemyClass] = useState<ClassId>('broodmind');
   const [queueStatus, setQueueStatus] = useState<QueueStatus>('idle');
-  const [queueMessage, setQueueMessage] = useState('MySQL matchmaking is ready when the PHP API is configured.');
+  const [queueMessage, setQueueMessage] = useState('PvP matchmaking is ready.');
   const [game, setGame] = useState<GameState | null>(null);
+  const [pvpSession, setPvpSession] = useState<PvpSession | null>(null);
+  const [clockNowMs, setClockNowMs] = useState(() => Date.now());
   const [rewardNotice, setRewardNotice] = useState<RewardNotice | null>(null);
-  const [enemyActionCue, setEnemyActionCue] = useState<EnemyActionCue | null>(null);
+  const [enemyActionSteps, setEnemyActionSteps] = useState<EnemyActionStep[]>([]);
   const [profileDestination, setProfileDestination] = useState<ProfileDestination | null>(null);
+  const [secondChancePenalty, setSecondChancePenalty] = useState(0);
   const reportedMatches = useRef(new Set<string>());
+  const enemyActionIdRef = useRef(0);
   const latest = useRef<SnapshotRef>({
     phase: 'setup',
     queueStatus,
     selectedClass,
     game,
   });
+  const secondChanceKey = `${secondChancePrefix}:${account.profile?.user.id ?? playerId}`;
+  const userSettings = { ...defaultUserSettings, ...(account.profile?.settings ?? {}) };
+  const opponentPlayDelay = Math.max(0.5, Math.min(2, userSettings.opponentPlaySpeed || 1));
 
   function setScreen(nextScreen: AppScreen) {
     setScreenState(nextScreen);
@@ -368,21 +507,21 @@ export default function App() {
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
       const requested = params.get('screen');
-      setScreenState(requested === 'launch' || requested === 'lore' ? requested : 'landing');
+      setScreenState(requested === 'launch' || requested === 'lore' || requested === 'codex' || requested === 'leaderboards' ? requested : 'landing');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   useEffect(() => {
+    setSecondChancePenalty(readSecondChancePenalty(secondChanceKey));
+  }, [secondChanceKey]);
+
+  useEffect(() => {
     if (enemyClass === selectedClass) {
       setEnemyClass(randomEnemyClass(selectedClass));
     }
   }, [enemyClass, selectedClass]);
-
-  useEffect(() => {
-    if (account.profile?.user.displayName) setPlayerName(account.profile.user.displayName);
-  }, [account.profile?.user.displayName]);
 
   useEffect(() => {
     latest.current = {
@@ -392,6 +531,12 @@ export default function App() {
       game,
     };
   }, [game, queueStatus, selectedClass]);
+
+  useEffect(() => {
+    if (!pvpSession?.turnDeadlineMs || game?.winner) return;
+    const timer = window.setInterval(() => setClockNowMs(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [game?.winner, pvpSession?.turnDeadlineMs]);
 
   useEffect(() => {
     window.render_game_to_text = () => {
@@ -420,40 +565,131 @@ export default function App() {
 
   useEffect(() => {
     if (!game || game.turn !== 'enemy' || game.winner) {
-      setEnemyActionCue(null);
+      setEnemyActionSteps([]);
       return;
     }
+    if (pvpSession) return;
     const nextCard = chooseEnemyHandCard(game);
     if (nextCard) {
-      setEnemyActionCue({ mode: 'card', cardId: nextCard.cardId });
+      const stepId = `enemy-step-${enemyActionIdRef.current++}`;
+      setEnemyActionSteps((current) => [
+        ...current.slice(-7).map((step) => ({ ...step, state: 'dimmed' as const })),
+        { id: stepId, mode: 'card', cardId: nextCard.cardId, state: 'revealed', tone: enemyStepTone(nextCard.cardId) },
+      ]);
       const timer = window.setTimeout(() => {
         setGame((current) => {
           if (!current || current.turn !== 'enemy') return current;
           const currentCard = chooseEnemyHandCard(current);
           return currentCard ? playEnemyCard(current, currentCard.instanceId) : current;
         });
-        setEnemyActionCue(null);
-      }, 850);
+        setEnemyActionSteps((current) => current.map((step) => ({ ...step, state: 'dimmed' })));
+      }, Math.round(1150 / opponentPlayDelay));
       return () => window.clearTimeout(timer);
     }
     if (enemyHasReadyAttacker(game)) {
-      setEnemyActionCue({ mode: 'attack' });
+      const stepId = `enemy-step-${enemyActionIdRef.current++}`;
+      setEnemyActionSteps((current) => [
+        ...current.slice(-7).map((step) => ({ ...step, state: 'dimmed' as const })),
+        { id: stepId, mode: 'attack', state: 'revealed', tone: 'strike' },
+      ]);
       const timer = window.setTimeout(() => {
         setGame((current) => (current?.turn === 'enemy' ? runEnemyAttackStep(current) : current));
-        setEnemyActionCue(null);
-      }, 700);
+        setEnemyActionSteps((current) => current.map((step) => ({ ...step, state: 'dimmed' })));
+      }, Math.round(900 / opponentPlayDelay));
       return () => window.clearTimeout(timer);
     }
-    setEnemyActionCue({ mode: 'end' });
+    const stepId = `enemy-step-${enemyActionIdRef.current++}`;
+    setEnemyActionSteps((current) => [
+      ...current.slice(-7).map((step) => ({ ...step, state: 'dimmed' as const })),
+      { id: stepId, mode: 'end', state: 'revealed', tone: 'neutral' },
+    ]);
     const timer = window.setTimeout(() => {
       setGame((current) => (current?.turn === 'enemy' ? finishEnemyTurn(current) : current));
-      setEnemyActionCue(null);
-    }, 550);
+      setEnemyActionSteps([]);
+    }, Math.round(900 / opponentPlayDelay));
     return () => window.clearTimeout(timer);
-  }, [game]);
+  }, [game, pvpSession, opponentPlayDelay]);
 
   useEffect(() => {
-    if (!game?.winner || account.status === 'loading' || reportedMatches.current.has(game.id)) return;
+    if (!userSettings.autoEndTurn || !game || game.turn !== 'player' || game.winner) return;
+    const hasPlayableCard = game.player.hand.some((handCard) => {
+      const card = cardById[handCard.cardId];
+      return card && card.cost <= game.player.charge;
+    });
+    if (hasPlayableCard) return;
+    const timer = window.setTimeout(() => {
+      if (pvpSession) void submitPvpAction({ type: 'endTurn' });
+      else setGame((current) => (current?.turn === 'player' ? endPlayerTurn(current) : current));
+    }, 850);
+    return () => window.clearTimeout(timer);
+  }, [game, pvpSession, userSettings.autoEndTurn]);
+
+  function matchStatusMessage(status: MatchStatus, endedReason?: string | null) {
+    if (status === 'forfeit') return 'PvP match ended: rival pilot withdrew.';
+    if (status === 'timeout') return 'PvP match ended: action clock expired.';
+    if (status === 'complete') return endedReason === 'forfeit' ? 'PvP match ended by forfeit.' : 'PvP match complete.';
+    return null;
+  }
+
+  function applyMatchSnapshot(match: MatchStateResponse) {
+    setPvpSession((current) =>
+      current && current.matchId === match.matchId
+        ? {
+            ...current,
+            side: match.youAre,
+            status: match.status,
+            turnDeadlineMs: match.turnDeadlineMs ?? null,
+            serverTimeOffsetMs: typeof match.serverTimeMs === 'number' ? match.serverTimeMs - Date.now() : current.serverTimeOffsetMs,
+            endedReason: match.endedReason ?? null,
+          }
+        : current,
+    );
+    setQueueStatus(match.status === 'active' ? 'matched' : 'idle');
+    setQueueMessage(matchStatusMessage(match.status, match.endedReason) ?? `Live PvP match ${match.matchId} synchronized.`);
+    setGame(viewStateForSide(match.state, match.youAre));
+  }
+
+  useEffect(() => {
+    if (!pvpSession) return;
+    let active = true;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const match = await apiRequest<MatchStateResponse>(`/matches/${pvpSession.matchId}/players/${pvpSession.playerId}`);
+        if (!active) return;
+        applyMatchSnapshot(match);
+      } catch (error) {
+        if (!active) return;
+        setQueueStatus('error');
+        setQueueMessage(error instanceof Error ? error.message : 'Could not synchronize PvP match.');
+      } finally {
+        if (active) timer = window.setTimeout(poll, 1800);
+      }
+    };
+    void poll();
+    return () => {
+      active = false;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [pvpSession?.matchId, pvpSession?.playerId]);
+
+  useEffect(() => {
+    if (!pvpSession || pvpSession.status === 'complete' || pvpSession.status === 'forfeit' || pvpSession.status === 'timeout') return;
+    const leavePath = `/matches/${pvpSession.matchId}/players/${pvpSession.playerId}/leave`;
+    const handlePageLeave = () => {
+      const payload = new Blob(['{}'], { type: 'application/json' });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(apiUrl(leavePath), payload);
+        return;
+      }
+      void fetch(apiUrl(leavePath), { method: 'POST', body: payload, credentials: 'same-origin', keepalive: true });
+    };
+    window.addEventListener('pagehide', handlePageLeave);
+    return () => window.removeEventListener('pagehide', handlePageLeave);
+  }, [pvpSession?.matchId, pvpSession?.playerId, pvpSession?.status]);
+
+  useEffect(() => {
+    if (pvpSession || !game?.winner || account.status === 'loading' || reportedMatches.current.has(game.id)) return;
     reportedMatches.current.add(game.id);
     if (!account.profile) {
       setRewardNotice({
@@ -469,14 +705,18 @@ export default function App() {
         classId: game.player.classId,
         won: game.winner === 'player',
         rounds: game.round,
+        mode: 'pve',
       })
       .then((reward) => {
-        const cardName = cardById[reward.drop.cardId]?.name ?? reward.drop.cardId;
+        const item = cardById[reward.drop.cardId] ?? modifierById[reward.drop.cardId];
+        const itemName = item?.name ?? reward.drop.cardId;
         const questDetail = reward.completedQuestIds.length > 0 ? ` ${reward.completedQuestIds.length} quest ready to claim.` : '';
         setRewardNotice({
-          title: `${reward.drop.rarity} drop: ${cardName} x${reward.drop.quantity}`,
-          detail: `+${reward.rankPoints} rank points.${questDetail}`,
+          title: `${reward.drop.rarity} ${reward.drop.itemType === 'modifier' ? 'passive' : 'drop'}: ${itemName} x${reward.drop.quantity}`,
+          detail: `+${reward.rankPoints} rank points. Open inventory to review it.${questDetail}`,
           questClassId: reward.completedQuestIds.length > 0 ? game.player.classId : undefined,
+          inventoryClassId: game.player.classId,
+          itemId: reward.drop.cardId,
         });
       })
       .catch((error) => {
@@ -485,7 +725,7 @@ export default function App() {
           detail: error instanceof Error ? error.message : 'The match result could not be stored.',
         });
       });
-  }, [account.profile?.user.id, account.recordMatch, account.status, game?.id, game?.round, game?.winner, game?.player.classId]);
+  }, [account.profile?.user.id, account.recordMatch, account.status, game?.id, game?.round, game?.winner, game?.player.classId, pvpSession]);
 
   function equippedDeckForClass(classId: ClassId) {
     const decks = account.profile?.decks[classId];
@@ -493,12 +733,54 @@ export default function App() {
     return decks.customDecks?.find((deck) => deck.id === decks.equippedDeckId)?.cardIds ?? decks.custom?.cardIds ?? decks.default.cardIds;
   }
 
-  function startPractice(opponentClass = enemyClass, opponentName = 'Parallax Echo') {
+  function equippedModifiersForClass(classId: ClassId) {
+    const decks = account.profile?.decks[classId];
+    if (!decks || decks.equippedDeckId === decks.default.id) return [];
+    return decks.customDecks?.find((deck) => deck.id === decks.equippedDeckId)?.modifierIds ?? decks.custom?.modifierIds ?? [];
+  }
+
+  function currentOpeningHandSize() {
+    const penalty = readSecondChancePenalty(secondChanceKey);
+    setSecondChancePenalty(penalty);
+    return Math.max(1, 7 - penalty);
+  }
+
+  function startPractice(playerClass = selectedClass, opponentClass = enemyClass, opponentName = 'Parallax Echo', openingHandSize = currentOpeningHandSize()) {
+    setPvpSession(null);
     setQueueStatus('idle');
-    setQueueMessage('Practice skirmish running locally. Matchmaking remains available from setup.');
+    setSelectedClass(playerClass);
+    const pveRating = account.profile?.skill?.pve?.rating ?? 1000;
+    setQueueMessage(`PvE battle launched. PvE skill ${pveRating} shapes rival deck pressure.`);
     setRewardNotice(null);
     setScreenState('launch');
-    setGame(createGame(selectedClass, opponentClass, playerName || 'Vector Pilot', opponentName, equippedDeckForClass(selectedClass)));
+    setGame(
+      createGame(
+        playerClass,
+        opponentClass,
+        activePilotName || 'Vector Pilot',
+        opponentName,
+        equippedDeckForClass(playerClass),
+        scaledAiDeckForClass(opponentClass, pveRating),
+        openingHandSize,
+        equippedModifiersForClass(playerClass),
+      ),
+    );
+  }
+
+  function recastFate() {
+    if (pvpSession) return;
+    const nextPenalty = Math.min(6, readSecondChancePenalty(secondChanceKey) + 1);
+    writeSecondChancePenalty(secondChanceKey, nextPenalty);
+    setSecondChancePenalty(nextPenalty);
+    setRewardNotice(null);
+    setEnemyActionSteps([]);
+    startPractice(selectedClass, enemyClass, 'Parallax Echo', Math.max(1, 7 - nextPenalty));
+  }
+
+  function startPracticeAsClass(classId: ClassId) {
+    const opponentClass = randomEnemyClass(classId);
+    setEnemyClass(opponentClass);
+    startPractice(classId, opponentClass, 'Adaptive Parallax Echo');
   }
 
   async function joinQueue() {
@@ -507,25 +789,10 @@ export default function App() {
     try {
       const result = await apiRequest<MatchmakingResult>('/matchmaking/join', {
         method: 'POST',
-        body: JSON.stringify({ playerId: account.profile?.user.id ?? playerId, playerName, classId: selectedClass }),
+        body: JSON.stringify({ playerId: account.profile?.user.id ?? playerId, playerName: activePilotName, classId: selectedClass }),
       });
       if (result.status === 'matched' && result.match) {
-        const activePlayerId = account.profile?.user.id ?? playerId;
-        const opponent = result.match.players.find((player) => player.playerId !== activePlayerId);
-        const opponentClass = opponent?.classId ?? randomEnemyClass(selectedClass);
-        setEnemyClass(opponentClass);
-        setQueueStatus('matched');
-        setQueueMessage(`Matched from MySQL queue: ${opponent?.playerName ?? 'waiting pilot'}.`);
-        setRewardNotice(null);
-        setGame(
-          createGame(
-            selectedClass,
-            opponentClass,
-            playerName || 'Vector Pilot',
-            opponent?.playerName ?? 'Matched Pilot',
-            equippedDeckForClass(selectedClass),
-          ),
-        );
+        handleReservedMatch(result.match);
         return;
       }
       setQueueStatus('queued');
@@ -537,12 +804,60 @@ export default function App() {
   }
 
   async function cancelQueue() {
+    setPvpSession(null);
+    setGame(null);
     setQueueStatus('idle');
     setQueueMessage('Removed local player from the queue if present.');
     await apiRequest(`/matchmaking/${account.profile?.user.id ?? playerId}`, { method: 'DELETE' }).catch(() => undefined);
   }
 
+  async function leavePvpSession(session = pvpSession) {
+    if (!session || session.status === 'complete' || session.status === 'forfeit' || session.status === 'timeout') return;
+    await apiRequest(`/matches/${session.matchId}/players/${session.playerId}/leave`, { method: 'POST', body: JSON.stringify({}) }).catch(() => undefined);
+  }
+
+  function handleReservedMatch(match: MatchmakingMatch) {
+    const activePlayerId = account.profile?.user.id ?? playerId;
+    const opponent = match.players.find((player) => player.playerId !== activePlayerId);
+    if (opponent?.classId) setEnemyClass(opponent.classId);
+    setQueueStatus('matched');
+    setRewardNotice(null);
+    setPvpSession({
+      matchId: match.matchId,
+      playerId: activePlayerId,
+      status: match.status ?? 'active',
+      turnDeadlineMs: match.turnDeadlineMs ?? null,
+      serverTimeOffsetMs: typeof match.serverTimeMs === 'number' ? match.serverTimeMs - Date.now() : 0,
+      endedReason: match.endedReason ?? null,
+    });
+    setGame(match.state ? viewStateForSide(match.state as GameState, match.players.find((player) => player.playerId === activePlayerId)?.side ?? 'player') : null);
+    setQueueMessage(`Matched with ${opponent?.playerName ?? 'waiting pilot'} (${match.matchId}). Synchronizing live PvP state...`);
+  }
+
+  async function submitPvpAction(action: Record<string, unknown>) {
+    if (!pvpSession) return;
+    try {
+      const match = await apiRequest<MatchStateResponse>(`/matches/${pvpSession.matchId}/players/${pvpSession.playerId}/actions`, {
+        method: 'POST',
+        body: JSON.stringify(action),
+      });
+      applyMatchSnapshot(match);
+    } catch (error) {
+      setQueueStatus('error');
+      setQueueMessage(error instanceof Error ? error.message : 'Could not submit PvP action.');
+    }
+  }
+
   const activeClass = classById[selectedClass];
+  const activeOpponentClass = classById[enemyClass];
+  const activePilotName = account.profile?.user.displayName ?? guestPilotName;
+  const activePilotAvatar = account.profile?.user.avatarUrl ?? defaultGuestAvatar;
+  const activePilotKicker = account.profile ? account.profile.rank.tier : 'Guest access';
+  const isSignedIn = Boolean(account.profile);
+  const pvpClockRemainingMs =
+    pvpSession?.turnDeadlineMs && pvpSession.status === 'active'
+      ? Math.max(0, pvpSession.turnDeadlineMs - (clockNowMs + (pvpSession.serverTimeOffsetMs ?? 0)))
+      : null;
 
   if (screen === 'landing' && !game) {
     return <LandingExperience onLaunch={() => setScreen('launch')} />;
@@ -552,12 +867,20 @@ export default function App() {
     return <LoreBookScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} />;
   }
 
+  if (screen === 'codex' && !game) {
+    return <CardCodexScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} onLore={openStaticLoreBook} onLeaderboards={() => setScreen('leaderboards')} />;
+  }
+
+  if (screen === 'leaderboards' && !game) {
+    return <PublicLeaderboardsScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} onLore={openStaticLoreBook} onCodex={() => setScreen('codex')} />;
+  }
+
   return (
     <main className="app-shell" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
-      <AccountExperience account={account} guestAvatar={defaultGuestAvatar} destination={profileDestination} />
+      <AccountExperience account={account} guestAvatar={defaultGuestAvatar} destination={profileDestination} onPracticeClass={startPracticeAsClass} />
       {!game ? (
         <section
-          className="setup-screen launch-screen"
+          className={`setup-screen launch-screen ${isSignedIn ? 'pilot-home' : 'guest-home'}`}
           aria-label="Vector Parallax launch"
           style={{ '--launch-art': `url(${brandAssets.launch})` } as React.CSSProperties}
         >
@@ -566,18 +889,23 @@ export default function App() {
               Intro
             </button>
             <button type="button" className="link-action" onClick={openStaticLoreBook}>
-              Lore Book
+              Vast Codex
+            </button>
+            <button type="button" className="link-action" onClick={() => setScreen('codex')}>
+              Card Codex
+            </button>
+            <button type="button" className="link-action" onClick={() => setScreen('leaderboards')}>
+              Leaderboards
             </button>
           </nav>
           <header className="title-band">
             <div>
-              <img className="brand-logo" src={brandAssets.logo} alt="" />
               <p className="eyebrow">A tactical Core battler</p>
               <h1>Vector Parallax</h1>
               <strong className="brand-subtitle">Convergence of the Vast</strong>
             </div>
             <p>
-              Same origin. Different trajectory. Pick a Doctrine, refill open hand slots each turn, and break the rival Core through its unit guard.
+              Same origin. Different trajectory. Pick a Doctrine, keep seven-card options flowing, and break the rival Core through its unit guard.
             </p>
           </header>
 
@@ -617,74 +945,302 @@ export default function App() {
             </aside>
 
             <section className="match-panel">
-              <label>
-                Pilot name
-                <input value={playerName} maxLength={32} onChange={(event) => setPlayerName(event.target.value)} />
-              </label>
-              <label>
-                Practice opponent
-                <select value={enemyClass} onChange={(event) => setEnemyClass(event.target.value as ClassId)}>
-                  {classes
-                    .filter((classDef) => classDef.id !== selectedClass)
-                    .map((classDef) => (
-                      <option value={classDef.id} key={classDef.id}>
-                        {classDef.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <div className="action-row">
-                <button className="primary-action" type="button" onClick={() => startPractice()}>
-                  Begin Engagement
+              <button
+                type="button"
+                className={`launch-profile-card ${isSignedIn ? 'returning-pilot' : ''}`}
+                onClick={() => setProfileDestination({ key: Date.now(), tab: 'overview' })}
+                aria-label={account.profile ? `Open launch profile panel for ${activePilotName}` : 'Open launch guest profile panel'}
+              >
+                <img src={activePilotAvatar} alt="" />
+                <span>
+                  <small>{activePilotKicker}</small>
+                  <strong>{activePilotName}</strong>
+                  <em>{account.profile ? 'Profile, inventory, decks, quests' : 'Guest pilot / sign in for progression'}</em>
+                </span>
+              </button>
+              <section className="match-mode-card pve-mode">
+                <p className="eyebrow">PvE Battle</p>
+                <div className="pve-mode-heading">
+                  <h2>Train against an echo</h2>
+                  <label>
+                    Opponent class
+                    <select value={enemyClass} onChange={(event) => setEnemyClass(event.target.value as ClassId)}>
+                      {classes
+                        .filter((classDef) => classDef.id !== selectedClass)
+                        .map((classDef) => (
+                          <option value={classDef.id} key={classDef.id}>
+                            {classDef.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+                <dl className="match-config-list" aria-label="PvE match setup">
+                  <div>
+                    <dt>Mode</dt>
+                    <dd>solo echo training</dd>
+                  </div>
+                  <div>
+                    <dt>Your Vector</dt>
+                    <dd>{activeClass.name}</dd>
+                  </div>
+                  <div>
+                    <dt>Opponent Vector</dt>
+                    <dd>{activeOpponentClass.name}</dd>
+                  </div>
+                  <div>
+                    <dt>Class Select</dt>
+                    <dd>left loadout rail</dd>
+                  </div>
+                </dl>
+                <button className="primary-action launch-cta" type="button" onClick={() => startPractice()}>
+                  Begin Battle
                 </button>
-                <button className="secondary-action" type="button" onClick={joinQueue} disabled={queueStatus === 'searching'}>
-                  {queueStatus === 'queued' ? 'Check Queue' : 'Find Match'}
-                </button>
-              </div>
-              {queueStatus === 'queued' ? (
-                <button className="link-action" type="button" onClick={cancelQueue}>
-                  Leave Queue
-                </button>
-              ) : null}
-              <p className={`queue-message ${queueStatus}`}>{queueMessage}</p>
+              </section>
+              <section className="match-mode-card pvp-mode">
+                <p className="eyebrow">PvP Matchmaking</p>
+                <h2>Challenge another Vector</h2>
+                <p>
+                  Queue as <strong>{activeClass.name}</strong>. Matchmaking is turn-based and synchronizes through the account server.
+                </p>
+                <div className={`readiness-state ${queueStatus}`}>
+                  <span>{queueStatus === 'idle' ? 'Ready' : queueStatus}</span>
+                  <strong>{queueMessage}</strong>
+                </div>
+                <div className="action-row">
+                  <button className="secondary-action launch-cta" type="button" onClick={joinQueue} disabled={queueStatus === 'searching'}>
+                    {queueStatus === 'queued' ? 'Check Queue' : 'Find Match'}
+                  </button>
+                  {queueStatus === 'queued' ? (
+                    <button className="link-action" type="button" onClick={cancelQueue}>
+                      Leave Queue
+                    </button>
+                  ) : null}
+                </div>
+              </section>
             </section>
           </section>
         </section>
       ) : (
         <GameBoard
           game={game}
-          onPlayCard={(instanceId) => setGame((current) => (current ? playCard(current, instanceId) : current))}
+          onPlayCard={(instanceId) => {
+            if (pvpSession) void submitPvpAction({ type: 'playCard', instanceId });
+            else setGame((current) => (current ? playCard(current, instanceId) : current));
+          }}
           onPlayCardReplacingUnit={(instanceId, unitId) =>
-            setGame((current) => (current ? playCardReplacingUnit(current, instanceId, unitId) : current))
+            pvpSession
+              ? void submitPvpAction({ type: 'playCard', instanceId, replaceUnitId: unitId })
+              : setGame((current) => (current ? playCardReplacingUnit(current, instanceId, unitId) : current))
           }
-          onSelectUnit={(unitId) => setGame((current) => (current ? selectAttacker(current, unitId) : current))}
-          onAttackUnit={(unitId) => setGame((current) => (current ? attackUnit(current, unitId) : current))}
-          onAttackCore={() => setGame((current) => (current ? attackCore(current) : current))}
-          onEndTurn={() => setGame((current) => (current ? endPlayerTurn(current) : current))}
+          onSelectUnit={(unitId) => {
+            if (pvpSession) void submitPvpAction({ type: 'selectAttacker', unitId });
+            else setGame((current) => (current ? selectAttacker(current, unitId) : current));
+          }}
+          onAttackUnit={(unitId) => {
+            if (pvpSession) void submitPvpAction({ type: 'attackUnit', targetId: unitId });
+            else setGame((current) => (current ? attackUnit(current, unitId) : current));
+          }}
+          onAttackCore={() => {
+            if (pvpSession) void submitPvpAction({ type: 'attackCore' });
+            else setGame((current) => (current ? attackCore(current) : current));
+          }}
+          onEndTurn={() => {
+            if (pvpSession) void submitPvpAction({ type: 'endTurn' });
+            else setGame((current) => (current ? endPlayerTurn(current) : current));
+          }}
           onExit={() => {
+            void leavePvpSession();
+            setPvpSession(null);
             setGame(null);
             setRewardNotice(null);
-            setEnemyActionCue(null);
+            setEnemyActionSteps([]);
           }}
           onRestart={() => {
-            setRewardNotice(null);
-            setEnemyActionCue(null);
-            setGame(
-              createGame(
-                selectedClass,
-                enemyClass,
-                playerName || 'Vector Pilot',
-                'Parallax Echo',
-                equippedDeckForClass(selectedClass),
-              ),
-            );
+            recastFate();
           }}
           rewardNotice={rewardNotice}
-          onOpenQuests={(classId) => setProfileDestination({ key: Date.now(), tab: 'quests', classId })}
-          enemyActionCue={enemyActionCue}
+          onOpenInventory={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'inventory', classId, itemId })}
+          enemyActionSteps={enemyActionSteps}
+          pvpClockRemainingMs={pvpClockRemainingMs}
+          instructionPreferenceKey={`${gameplayTipsPreferencePrefix}:${account.profile?.user.id ?? 'guest'}`}
+          helpMode={userSettings.helpMode}
+          canRecast={!pvpSession}
+          recastPenalty={secondChancePenalty}
         />
       )}
     </main>
+  );
+}
+
+function PageNav({
+  onLaunch,
+  onLanding,
+  onLore,
+  onCodex,
+  onLeaderboards,
+}: {
+  onLaunch: () => void;
+  onLanding: () => void;
+  onLore?: () => void;
+  onCodex?: () => void;
+  onLeaderboards?: () => void;
+}) {
+  return (
+    <nav className="launch-nav" aria-label="Page navigation">
+      <button type="button" className="link-action" onClick={onLaunch}>Launch</button>
+      <button type="button" className="link-action" onClick={onLanding}>Intro</button>
+  {onLore ? <button type="button" className="link-action" onClick={onLore}>Vast Codex</button> : null}
+      {onCodex ? <button type="button" className="link-action" onClick={onCodex}>Card Codex</button> : null}
+      {onLeaderboards ? <button type="button" className="link-action" onClick={onLeaderboards}>Leaderboards</button> : null}
+    </nav>
+  );
+}
+
+function CardCodexScreen({
+  onLaunch,
+  onLanding,
+  onLore,
+  onLeaderboards,
+}: {
+  onLaunch: () => void;
+  onLanding: () => void;
+  onLore: () => void;
+  onLeaderboards: () => void;
+}) {
+  const [classFilter, setClassFilter] = useState<ClassId | 'all'>('all');
+  const [rarityFilter, setRarityFilter] = useState<CardDefinition['rarity'] | 'all'>('all');
+  const [kindFilter, setKindFilter] = useState<CardDefinition['kind'] | 'all'>('all');
+  const visibleCards = cards.filter((card) =>
+    (classFilter === 'all' || card.classId === classFilter) &&
+    (rarityFilter === 'all' || card.rarity === rarityFilter) &&
+    (kindFilter === 'all' || card.kind === kindFilter),
+  );
+
+  return (
+    <main className="app-shell codex-page" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
+      <PageNav onLaunch={onLaunch} onLanding={onLanding} onLore={onLore} onLeaderboards={onLeaderboards} />
+      <section className="codex-shell">
+        <header className="section-heading">
+          <div><p className="eyebrow">Pattern archive</p><h1>Card Codex</h1></div>
+          <span className="access-badge">{visibleCards.length} cards</span>
+        </header>
+        <div className="codex-filters" aria-label="Card codex filters">
+          <select value={classFilter} onChange={(event) => setClassFilter(event.target.value as ClassId | 'all')} aria-label="Filter card class">
+            <option value="all">All Vectors</option>
+            {classes.map((classDef) => <option value={classDef.id} key={classDef.id}>{classDef.name}</option>)}
+          </select>
+          <select value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value as CardDefinition['rarity'] | 'all')} aria-label="Filter card rarity">
+            <option value="all">All rarities</option>
+            <option value="standard">Standard Issue</option>
+            <option value="rare">Rare</option>
+            <option value="legendary">Legendary</option>
+            <option value="exotic">Exotic</option>
+          </select>
+          <select value={kindFilter} onChange={(event) => setKindFilter(event.target.value as CardDefinition['kind'] | 'all')} aria-label="Filter card type">
+            <option value="all">All patterns</option>
+            <option value="unit">Units</option>
+            <option value="ability">Abilities</option>
+          </select>
+        </div>
+        <div className="codex-grid">
+          {visibleCards.map((card) => <FullCardPreview card={card} className="codex-card" key={card.id} />)}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function PublicLeaderboardsScreen({
+  onLaunch,
+  onLanding,
+  onLore,
+  onCodex,
+}: {
+  onLaunch: () => void;
+  onLanding: () => void;
+  onLore: () => void;
+  onCodex: () => void;
+}) {
+  const [metric, setMetric] = useState<LeaderboardResponse['metric']>('xp');
+  const [classId, setClassId] = useState<ClassId | 'global'>('global');
+  const [rows, setRows] = useState<LeaderboardRow[]>([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setError('');
+    apiRequest<LeaderboardResponse>(`/leaderboards?metric=${encodeURIComponent(metric)}&classId=${encodeURIComponent(classId)}`)
+      .then((response) => {
+        if (active) setRows(response.rows);
+      })
+      .catch((caught) => {
+        if (active) setError(caught instanceof Error ? caught.message : 'Leaderboard could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [classId, metric]);
+
+  return (
+    <main className="app-shell leaderboard-page" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
+      <PageNav onLaunch={onLaunch} onLanding={onLanding} onLore={onLore} onCodex={onCodex} />
+      <section className="public-leaderboard-shell">
+        <header className="section-heading">
+          <div><p className="eyebrow">Command standings</p><h1>Leaderboards</h1></div>
+          <span className="access-badge">{rows.length} pilots</span>
+        </header>
+        <div className="leaderboard-modes" aria-label="Leaderboard metric">
+          {[
+            ['xp', 'XP Rank'],
+            ['pve', 'PvE Skill'],
+            ['pvp', 'PvP Skill'],
+          ].map(([value, label]) => (
+            <button type="button" className={metric === value ? 'active' : ''} onClick={() => setMetric(value as LeaderboardResponse['metric'])} key={value}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="codex-filters">
+          <select value={classId} onChange={(event) => setClassId(event.target.value as ClassId | 'global')} aria-label="Filter leaderboard class">
+            <option value="global">All Vectors</option>
+            {classes.map((classDef) => <option value={classDef.id} key={classDef.id}>{classDef.name}</option>)}
+          </select>
+        </div>
+        {error ? <p className="form-error">{error}</p> : null}
+        <SimpleLeaderboardTable rows={rows} metric={metric} />
+      </section>
+    </main>
+  );
+}
+
+function SimpleLeaderboardTable({ rows, metric }: { rows: LeaderboardRow[]; metric: LeaderboardResponse['metric'] }) {
+  return (
+    <div className="leaderboard-table-wrap">
+      <table className="leaderboard-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Pilot</th><th>Vector</th>
+            {metric === 'xp' ? <><th>XP</th><th>Wins</th><th>Matches</th></> : null}
+            {metric === 'pve' ? <><th>PvE MMR</th><th>Wins</th><th>Matches</th></> : null}
+            {metric === 'pvp' ? <><th>PvP MMR</th><th>Wins</th><th>Matches</th></> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.classId}:${row.displayName}:${row.rank}`}>
+              <td>{row.rank}</td>
+              <td>{row.displayName}</td>
+              <td>{row.classId === 'global' ? 'All Vectors' : classById[row.classId]?.name ?? row.classId}</td>
+              {metric === 'xp' ? <><td>{row.rankPoints}</td><td>{row.wins}</td><td>{row.matchesPlayed}</td></> : null}
+              {metric === 'pve' ? <><td>{row.pve.rating}</td><td>{row.pve.wins}</td><td>{row.pve.matches}</td></> : null}
+              {metric === 'pvp' ? <><td>{row.pvp.rating}</td><td>{row.pvp.wins}</td><td>{row.pvp.matches}</td></> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length === 0 ? <div className="profile-empty"><strong>No standings yet.</strong><span>Completed matches will seed the board.</span></div> : null}
+    </div>
   );
 }
 
@@ -890,7 +1446,7 @@ function LoreBookScreen({ onLaunch, onLanding }: { onLaunch: () => void; onLandi
       </nav>
       <header className="lore-hero">
         <img className="brand-logo" src={brandAssets.logo} alt="" />
-        <p className="eyebrow">Lore Book</p>
+        <p className="eyebrow">Vast Codex</p>
         <h1>Vector Parallax</h1>
         <p className="brand-subtitle">Convergence of the Vast</p>
         <p className="tagline">Same origin. Different trajectory. The Vast are converging on reality. The Vectors who carry them are splitting apart.</p>
@@ -931,8 +1487,13 @@ interface GameBoardProps {
   onExit: () => void;
   onRestart: () => void;
   rewardNotice: RewardNotice | null;
-  onOpenQuests: (classId: ClassId) => void;
-  enemyActionCue: EnemyActionCue | null;
+  onOpenInventory: (classId: ClassId, itemId?: string) => void;
+  enemyActionSteps: EnemyActionStep[];
+  pvpClockRemainingMs: number | null;
+  instructionPreferenceKey: string;
+  helpMode: boolean;
+  canRecast: boolean;
+  recastPenalty: number;
 }
 
 function GameBoard({
@@ -946,10 +1507,20 @@ function GameBoard({
   onExit,
   onRestart,
   rewardNotice,
-  onOpenQuests,
-  enemyActionCue,
+  onOpenInventory,
+  enemyActionSteps,
+  pvpClockRemainingMs,
+  instructionPreferenceKey,
+  helpMode,
+  canRecast,
+  recastPenalty,
 }: GameBoardProps) {
   const [replacementCardId, setReplacementCardId] = useState<string | null>(null);
+  const [hoveredBattleCardId, setHoveredBattleCardId] = useState<string | null>(null);
+  const [instructionsHidden, setInstructionsHidden] = useState(() => {
+    const stored = localStorage.getItem(instructionPreferenceKey);
+    return stored === null ? !helpMode : stored === 'true';
+  });
   const playerClass = classById[game.player.classId];
   const enemyClass = classById[game.enemy.classId];
   const selectedUnit = game.player.board.find((unit) => unit.uid === game.selectedAttackerId);
@@ -957,12 +1528,24 @@ function GameBoard({
   const enemyCoreOpen = coreIsAttackable(game.enemy);
   const replacementCard = replacementCardId ? game.player.hand.find((card) => card.instanceId === replacementCardId) : null;
   const replacementName = replacementCard ? cardById[replacementCard.cardId]?.name : null;
+  const hoveredBattleCard = hoveredBattleCardId ? cardById[hoveredBattleCardId] : null;
+  const pvpClockSeconds = pvpClockRemainingMs === null ? null : Math.max(0, Math.ceil(pvpClockRemainingMs / 1000));
 
   useEffect(() => {
     if (!replacementCardId) return;
     const stillAvailable = game.turn === 'player' && !game.winner && game.player.hand.some((card) => card.instanceId === replacementCardId);
     if (!stillAvailable) setReplacementCardId(null);
   }, [game, replacementCardId]);
+
+  useEffect(() => {
+    const stored = localStorage.getItem(instructionPreferenceKey);
+    setInstructionsHidden(stored === null ? !helpMode : stored === 'true');
+  }, [helpMode, instructionPreferenceKey]);
+
+  function setInstructionVisibility(hidden: boolean) {
+    setInstructionsHidden(hidden);
+    localStorage.setItem(instructionPreferenceKey, hidden ? 'true' : 'false');
+  }
 
   function handlePlayCard(handCard: HandCard) {
     const card = cardById[handCard.cardId];
@@ -985,18 +1568,27 @@ function GameBoard({
 
   return (
     <section className="game-screen" aria-label="Vector Parallax battlefield">
+      <button type="button" className="battle-home-button" onClick={onExit} aria-label="Return to home">
+        <span className="material-symbols-outlined" aria-hidden="true">home</span>
+      </button>
       <header className="game-topbar">
         <div>
           <p className="eyebrow">Round {game.round}</p>
           <h1>{game.winner ? `${game.winner === 'player' ? game.player.name : game.enemy.name} wins` : 'Core engagement'}</h1>
         </div>
         <div className="topbar-actions">
-          <button type="button" className="secondary-action" onClick={onRestart}>
-            Restart
-          </button>
-          <button type="button" className="secondary-action" onClick={onExit}>
-            Setup
-          </button>
+          {pvpClockSeconds !== null ? (
+            <div className={`turn-clock ${pvpClockSeconds <= 15 ? 'urgent' : ''}`} role="status" aria-live="polite">
+              <span>Action clock</span>
+              <strong>{pvpClockSeconds}s</strong>
+            </div>
+          ) : null}
+          <GameplaySoundtrack game={game} />
+          {canRecast && !game.winner ? (
+            <button type="button" className="secondary-action recast-action" onClick={onRestart} title="Restart this local match with one fewer opening card for 30 minutes.">
+              Recast Fate{recastPenalty > 0 ? ` -${recastPenalty}` : ''}
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -1019,6 +1611,7 @@ function GameBoard({
                 selected={false}
                 canTarget={Boolean(selectedUnit)}
                 onClick={() => onAttackUnit(unit.uid)}
+                onHover={setHoveredBattleCardId}
               />
             ))}
           </div>
@@ -1036,7 +1629,7 @@ function GameBoard({
                 : 'Rival action phase'}
           </div>
 
-          {enemyActionCue ? <EnemyActionReveal cue={enemyActionCue} /> : null}
+          {enemyActionSteps.length > 0 ? <EnemyActionReveal steps={enemyActionSteps} onHover={setHoveredBattleCardId} /> : null}
 
           <div className={`lane player-lane ${game.player.board.length === 0 ? 'empty' : ''}`} aria-label="Player units">
             {game.player.board.length === 0 ? <EmptyLane label="Deploy a unit to claim the lane" /> : null}
@@ -1049,6 +1642,7 @@ function GameBoard({
                 replacing={Boolean(replacementCardId)}
                 canTarget={Boolean(replacementCardId) || (isPlayerTurn && unit.canAttack && unitPower(unit) > 0)}
                 onClick={() => handlePlayerUnitClick(unit.uid)}
+                onHover={setHoveredBattleCardId}
               />
             ))}
           </div>
@@ -1057,32 +1651,48 @@ function GameBoard({
         </section>
 
         <aside className="side-console" aria-label="Match log">
-          <section className="rule-card">
-            <p className="eyebrow">Hand refill</p>
-            <strong>Open hand slots refill to five each turn.</strong>
-            <span>Unused cards remain in hand. Only spaces left by played cards draw replacements from the active deck.</span>
-          </section>
-          <section className="rule-card guard-rule">
-            <p className="eyebrow">Core guard</p>
-            <strong>Units intercept attacks against their core.</strong>
-            <span>When a core is exposed, attacks bypass its units and each hit gains the listed bonus breach.</span>
-          </section>
-          <section className="log-card">
-            <p className="eyebrow">Combat log</p>
-            <ol>
-              {game.log.map((entry, index) => (
-                <li key={`${entry}-${index}`}>{entry}</li>
-              ))}
-            </ol>
-          </section>
-          {rewardNotice?.questClassId ? (
+          <div className="instruction-toggle-row">
+            <p className="eyebrow">Field guide</p>
+            <button className="link-action" type="button" onClick={() => setInstructionVisibility(!instructionsHidden)}>
+              {instructionsHidden ? 'Show guide' : 'Hide guide'}
+            </button>
+          </div>
+          {!instructionsHidden ? (
+            <>
+              <section className="rule-card">
+                <p className="eyebrow">Hand refill</p>
+                <strong>Open hand slots refill to seven each turn.</strong>
+                <span>Unused cards remain in hand. Only spaces left by played cards draw replacements from the active deck.</span>
+              </section>
+              <section className="rule-card guard-rule">
+                <p className="eyebrow">Core guard</p>
+                <strong>Units intercept attacks against their core.</strong>
+                <span>When a core is exposed, attacks bypass its units and each hit gains the listed bonus breach.</span>
+              </section>
+            </>
+          ) : null}
+          <div className={`console-focus ${hoveredBattleCard ? 'previewing' : ''}`}>
+            {hoveredBattleCard ? (
+              <FullCardPreview card={hoveredBattleCard} className="battle-console-preview" />
+            ) : (
+              <section className="log-card">
+                <p className="eyebrow">Combat log</p>
+                <ol>
+                  {game.log.map((entry, index) => (
+                    <li key={`${entry}-${index}`}>{entry}</li>
+                  ))}
+                </ol>
+              </section>
+            )}
+          </div>
+          {rewardNotice?.inventoryClassId ? (
             <button
               type="button"
               className="match-reward-card actionable"
               aria-live="polite"
-              onClick={() => onOpenQuests(rewardNotice.questClassId!)}
+              onClick={() => onOpenInventory(rewardNotice.inventoryClassId!, rewardNotice.itemId)}
             >
-              <p className="eyebrow">Quest complete / open quests</p>
+              <p className="eyebrow">Drop recovered / open inventory</p>
               <strong>{rewardNotice.title}</strong>
               <span>{rewardNotice.detail}</span>
             </button>
@@ -1116,6 +1726,7 @@ function GameBoard({
               game={game}
               replacing={replacementCardId === handCard.instanceId}
               onPlay={() => handlePlayCard(handCard)}
+              onHover={setHoveredBattleCardId}
             />
           ))}
         </div>
@@ -1124,13 +1735,163 @@ function GameBoard({
         <div className="play-again-popover" role="status" aria-live="polite">
           <p className="eyebrow">Match complete</p>
           <strong>{game.winner === 'player' ? 'Victory secured' : 'Parallax echo prevailed'}</strong>
-          <span>Run the same class matchup again with your current deck.</span>
-          <button type="button" className="primary-action" onClick={onRestart}>
-            Play again
-          </button>
+          <span>{canRecast ? 'Recast the same matchup with a smaller opening hand.' : 'Return home to begin another engagement.'}</span>
+          {canRecast ? (
+            <button type="button" className="primary-action" onClick={onRestart}>
+              Recast Fate
+            </button>
+          ) : null}
         </div>
       ) : null}
     </section>
+  );
+}
+
+function GameplaySoundtrack({ game }: { game: GameState }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const switchedAtRef = useRef(0);
+  const [tracks, setTracks] = useState<SoundtrackTrack[]>([]);
+  const [activeTrack, setActiveTrack] = useState<SoundtrackTrack | null>(null);
+  const [activeSegment, setActiveSegment] = useState<SoundtrackSegment | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [blocked, setBlocked] = useState(false);
+  const [muted, setMuted] = useState(() => localStorage.getItem(gameplaySoundtrackMutedKey) === 'true');
+  const [volume, setVolume] = useState(() => {
+    const stored = Number(localStorage.getItem(gameplaySoundtrackVolumeKey));
+    return Number.isFinite(stored) && stored >= 0 && stored <= 1 ? stored : 0.48;
+  });
+  const intensity = useMemo(() => scoreGameplayIntensity(game), [game]);
+
+  useEffect(() => {
+    let active = true;
+    loadSoundtrackCatalog()
+      .then((catalog) => {
+        if (!active) return;
+        setTracks(catalog);
+        setActiveTrack(catalog[0] ?? null);
+      })
+      .catch((error) => {
+        if (active) setLoadError(error instanceof Error ? error.message : 'Soundtrack could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(gameplaySoundtrackMutedKey, muted ? 'true' : 'false');
+    const audio = audioRef.current;
+    if (audio) audio.muted = muted;
+    if (!muted) void startPlayback();
+  }, [muted]);
+
+  useEffect(() => {
+    localStorage.setItem(gameplaySoundtrackVolumeKey, String(volume));
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
+  useEffect(() => {
+    if (!activeTrack) return;
+    if (!activeSegment) {
+      queueSegment(selectSoundtrackSegment(activeTrack, intensity));
+      return;
+    }
+    const hasPlayedFor = performance.now() - switchedAtRef.current;
+    const minimumDwell = Math.max(
+      minimumSoundtrackSegmentMs,
+      activeSegment.duration * minimumSoundtrackSegmentRatio * 1000,
+    );
+    if (activeSegment.band !== intensity.band && hasPlayedFor > minimumDwell) {
+      queueSegment(selectSoundtrackSegment(activeTrack, intensity, activeSegment.id));
+    }
+  }, [activeTrack, activeSegment, intensity.band, intensity.score, intensity.momentum]);
+
+  useEffect(() => {
+    if (!activeTrack || !activeSegment) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    const play = () => {
+      audio.currentTime = activeSegment.in;
+      audio.volume = volume;
+      audio.muted = muted;
+      void startPlayback();
+    };
+    if (audio.src !== activeTrack.audioUrl) {
+      audio.src = activeTrack.audioUrl;
+      audio.load();
+      audio.addEventListener('loadedmetadata', play, { once: true });
+      return () => audio.removeEventListener('loadedmetadata', play);
+    }
+    play();
+  }, [activeTrack, activeSegment]);
+
+  function queueSegment(segment: SoundtrackSegment) {
+    setActiveSegment(segment);
+    switchedAtRef.current = performance.now();
+  }
+
+  async function startPlayback() {
+    const audio = audioRef.current;
+    if (!audio || muted) return;
+    try {
+      audio.volume = volume;
+      audio.muted = false;
+      await audio.play();
+      setBlocked(false);
+    } catch {
+      setBlocked(true);
+    }
+  }
+
+  function handleTimeUpdate() {
+    if (!activeTrack || !activeSegment) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.currentTime >= activeSegment.out - 0.18) {
+      queueSegment(selectSoundtrackSegment(activeTrack, intensity, activeSegment.id));
+    }
+  }
+
+  function toggleMuted() {
+    setMuted((current) => !current);
+  }
+
+  function changeVolume(value: number) {
+    setVolume(value);
+    setMuted(value <= 0);
+  }
+
+  const disabled = tracks.length === 0 || Boolean(loadError);
+
+  return (
+    <div className={`game-soundtrack ${blocked ? 'blocked' : ''}`}>
+      <audio ref={audioRef} preload="auto" onTimeUpdate={handleTimeUpdate} />
+      <div className="soundtrack-shell" title={loadError || 'Gameplay soundtrack'}>
+        <label className="soundtrack-volume">
+          {loadError ? <span>{loadError}</span> : null}
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={muted ? 0 : volume}
+            onChange={(event) => changeVolume(Number(event.target.value))}
+            disabled={disabled}
+            aria-label="Gameplay soundtrack volume"
+          />
+        </label>
+        <button
+          type="button"
+          className="soundtrack-toggle"
+          onClick={toggleMuted}
+          disabled={disabled}
+          aria-label={muted ? 'Enable gameplay soundtrack' : 'Mute gameplay soundtrack'}
+          aria-pressed={!muted}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">{muted ? 'volume_off' : 'volume_up'}</span>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -1189,26 +1950,34 @@ function EmptyLane({ label }: { label: string }) {
   return <div className="empty-lane">{label}</div>;
 }
 
-function EnemyActionReveal({ cue }: { cue: EnemyActionCue }) {
-  const card = cue.cardId ? cardById[cue.cardId] : null;
-  if (card) {
-    return (
-      <section className={`enemy-action-reveal ${card.kind} ${card.rarity}`} aria-live="polite">
-        <img src={card.art} alt="" />
-        <div>
-          <p className="eyebrow">Rival selects {card.kind === 'unit' ? 'unit' : 'ability'}</p>
-          <strong>{card.name}</strong>
-          <span>{card.cost} charge / {card.role}</span>
-          <small>{card.text}</small>
-        </div>
-      </section>
-    );
-  }
+function EnemyActionReveal({ steps, onHover }: { steps: EnemyActionStep[]; onHover: (cardId: string | null) => void }) {
   return (
-    <section className="enemy-action-reveal compact" aria-live="polite">
-      <div>
-        <p className="eyebrow">{cue.mode === 'attack' ? 'Rival combat' : 'Rival turn'}</p>
-        <strong>{cue.mode === 'attack' ? 'Enemy unit attacks' : 'Returning initiative'}</strong>
+    <section className="enemy-action-reveal" aria-live="polite" aria-label="Rival action sequence">
+      <div className="enemy-reveal-heading">
+        <p className="eyebrow">Rival sequence</p>
+        <strong>{steps[steps.length - 1]?.mode === 'card' ? 'Card revealed' : steps[steps.length - 1]?.mode === 'attack' ? 'Combat resolving' : 'Returning initiative'}</strong>
+      </div>
+      <div className="enemy-reveal-grid">
+        {steps.map((step) => {
+          const card = step.cardId ? cardById[step.cardId] : null;
+          return (
+            <article
+              className={`enemy-reveal-card ${step.state} ${step.tone} ${card?.kind ?? 'event'} ${card?.rarity ?? ''}`}
+              key={step.id}
+              onMouseEnter={() => onHover(card?.id ?? null)}
+              onMouseLeave={() => onHover(null)}
+              onFocus={() => onHover(card?.id ?? null)}
+              onBlur={() => onHover(null)}
+            >
+                {card ? <img src={card.art} alt="" /> : <div className="enemy-reveal-symbol">{step.mode === 'attack' ? '!' : '>'}</div>}
+                <div>
+                  <small>{card ? `${card.kind === 'unit' ? 'Unit' : 'Ability'} / ${card.cost} charge` : step.mode === 'attack' ? 'Rival combat' : 'Rival turn'}</small>
+                  <strong>{card?.name ?? (step.mode === 'attack' ? 'Enemy unit attacks' : 'Initiative returns')}</strong>
+                  <span>{card ? card.role : step.mode === 'attack' ? 'Strike step' : 'Turn handoff'}</span>
+                </div>
+            </article>
+          );
+        })}
       </div>
     </section>
   );
@@ -1221,6 +1990,7 @@ function UnitCard({
   replacing = false,
   canTarget,
   onClick,
+  onHover,
 }: {
   unit: UnitInstance;
   side: 'player' | 'enemy';
@@ -1228,29 +1998,35 @@ function UnitCard({
   replacing?: boolean;
   canTarget: boolean;
   onClick: () => void;
+  onHover: (cardId: string | null) => void;
 }) {
+  const card = cardForPreview(unit.cardId);
   return (
-    <button
-      type="button"
-      className={`unit-card ${unit.rarity} ${side} ${selected ? 'selected' : ''} ${replacing ? 'replacement-target' : ''} ${canTarget ? 'targetable' : ''}`}
-      onClick={onClick}
-      disabled={!canTarget}
-      aria-label={`${replacing ? 'Replace' : side === 'player' ? 'Select' : 'Attack'} ${unit.name}`}
-    >
-      <img src={unit.art} alt="" />
-      <span className="unit-name">{unit.name}</span>
-      <span className="unit-stats">
-        <strong>{unitPower(unit)}</strong>
-        <small>strike</small>
-        <strong>{unit.guard}</strong>
-        <small>guard</small>
-      </span>
-      <span className="unit-flags">
-        {unit.canAttack ? <em>ready</em> : <em>spent</em>}
-        {unit.jamTurns > 0 ? <em>jammed</em> : null}
+      <button
+        type="button"
+        className={`unit-card ${unit.rarity} ${side} ${selected ? 'selected' : ''} ${replacing ? 'replacement-target' : ''} ${canTarget ? 'targetable' : ''}`}
+        onClick={onClick}
+        onMouseEnter={() => onHover(card?.id ?? null)}
+        onMouseLeave={() => onHover(null)}
+        onFocus={() => onHover(card?.id ?? null)}
+        onBlur={() => onHover(null)}
+        disabled={!canTarget}
+        aria-label={`${replacing ? 'Replace' : side === 'player' ? 'Select' : 'Attack'} ${unit.name}`}
+      >
+        <img src={unit.art} alt="" />
+        <span className="unit-name">{unit.name}</span>
+        <span className="unit-stats">
+          <strong>{unitPower(unit)}</strong>
+          <small>strike</small>
+          <strong>{unit.guard}</strong>
+          <small>guard</small>
+        </span>
+        <span className="unit-flags">
+          {unit.canAttack ? <em>ready</em> : <em>spent</em>}
+          {unit.jamTurns > 0 ? <em>jammed</em> : null}
         {unit.stunTurns > 0 ? <em>suspended</em> : null}
       </span>
-    </button>
+      </button>
   );
 }
 
@@ -1259,37 +2035,43 @@ function HandCardView({
   game,
   replacing,
   onPlay,
+  onHover,
 }: {
   handCard: HandCard;
   game: GameState;
   replacing: boolean;
   onPlay: () => void;
+  onHover: (cardId: string | null) => void;
 }) {
   const card = cardById[handCard.cardId];
   const boardFull = card.kind === 'unit' && game.player.board.length >= 5;
   const canPlay = game.turn === 'player' && !game.winner && game.player.charge >= card.cost;
 
   return (
-    <button
-      type="button"
-      className={`hand-card ${card.kind} ${card.rarity} ${replacing ? 'selected-for-replace' : ''} ${canPlay ? '' : 'disabled'}`}
-      onClick={onPlay}
-      disabled={!canPlay}
-      aria-label={`${boardFull ? 'Choose replacement for' : 'Play'} ${card.kind === 'unit' ? 'unit' : 'ability'} ${card.name}`}
-    >
-      <span className={`card-kind ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</span>
-      {card.rarity !== 'standard' ? <span className={`card-rarity ${card.rarity}`}>{card.rarity}</span> : null}
-      <span className="card-cost">{card.cost}</span>
-      <img src={card.art} alt="" />
-      <span className="card-title">{card.name}</span>
-      <span className="card-role">{card.role}</span>
-      <span className="card-text">{card.text}</span>
-      {boardFull ? <span className="card-replace-hint">Replace a unit</span> : null}
-      {card.kind === 'unit' ? (
-        <span className="card-stats">
-          {card.attack} strike / {card.guard} guard
+      <button
+        type="button"
+        className={`hand-card ${card.kind} ${card.rarity} ${replacing ? 'selected-for-replace' : ''} ${canPlay ? '' : 'disabled'}`}
+        onClick={onPlay}
+        onMouseEnter={() => onHover(card.id)}
+        onMouseLeave={() => onHover(null)}
+        onFocus={() => onHover(card.id)}
+        onBlur={() => onHover(null)}
+        disabled={!canPlay}
+        aria-label={`${boardFull ? 'Choose replacement for' : 'Play'} ${card.kind === 'unit' ? 'unit' : 'ability'} ${card.name}`}
+      >
+        <span className={`card-kind ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</span>
+        {card.rarity !== 'standard' ? <span className={`card-rarity ${card.rarity}`}>{card.rarity}</span> : null}
+        <span className="card-cost">{card.cost}</span>
+        <img src={card.art} alt="" />
+        <span className="card-title">{card.name}</span>
+        <span className="card-role">{card.role}</span>
+        <span className="card-text">{card.text}</span>
+        {boardFull ? <span className="card-replace-hint">Replace a unit</span> : null}
+        {card.kind === 'unit' ? (
+          <span className="card-stats">
+            {card.attack} strike / {card.guard} guard
         </span>
       ) : null}
-    </button>
+      </button>
   );
 }

@@ -15,5 +15,6 @@ fs.cpSync(path.join(root, 'api'), path.join(destination, 'api'), {
 });
 fs.mkdirSync(path.join(destination, 'data'), { recursive: true });
 fs.copyFileSync(path.join(root, 'data', 'reward-cards.json'), path.join(destination, 'data', 'reward-cards.json'));
+fs.copyFileSync(path.join(root, 'data', 'vector-modifiers.json'), path.join(destination, 'data', 'vector-modifiers.json'));
 
 console.log(`Production package created at ${destination}`);

@@ -21,6 +21,7 @@ export interface RankProgress {
 
 export interface InventoryItem {
   cardId: string;
+  itemType?: 'card' | 'modifier';
   quantity: number;
   source: string;
   acquiredAt: string;
@@ -31,6 +32,7 @@ export interface PlayerDeck {
   name: string;
   classId: ClassId;
   cardIds: string[];
+  modifierIds: string[];
   updatedAt?: string;
 }
 
@@ -54,6 +56,7 @@ export interface PlayerQuest {
   complete: boolean;
   rewards: Array<{
     cardId: string;
+    itemType?: 'card' | 'modifier';
     quantity: number;
     rarity: 'rare' | 'legendary' | 'exotic';
   }>;
@@ -68,14 +71,52 @@ export interface AccountProfile {
     wins: number;
     losses: number;
   };
+  skill: {
+    pve: SkillRating;
+    pvp: SkillRating;
+  };
   inventory: InventoryItem[];
   decks: Record<ClassId, ClassDecks>;
   quests: PlayerQuest[];
+  settings: UserSettings;
+}
+
+export interface UserSettings {
+  helpMode: boolean;
+  autoEndTurn: boolean;
+  opponentPlaySpeed: number;
+}
+
+export interface SkillRating {
+  rating: number;
+  matches: number;
+  wins: number;
+  losses: number;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  displayName: string;
+  scope: string;
+  classId: ClassId | 'global';
+  rankPoints: number;
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  pve: SkillRating;
+  pvp: SkillRating;
+  updatedAt: string;
+}
+
+export interface LeaderboardResponse {
+  metric: 'xp' | 'pve' | 'pvp';
+  classId: ClassId | 'global';
+  rows: LeaderboardRow[];
 }
 
 export interface MatchRewardResult {
   duplicate: boolean;
-  drop: { cardId: string; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' };
+  drop: { cardId: string; itemType?: 'card' | 'modifier'; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' };
   rankPoints: number;
   completedQuestIds: string[];
   profile: AccountProfile;

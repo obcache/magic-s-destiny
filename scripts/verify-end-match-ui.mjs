@@ -32,9 +32,9 @@ async function state() {
   return JSON.parse(await page.evaluate(() => window.render_game_to_text?.() ?? '{}'));
 }
 
-await page.goto(url, { waitUntil: 'domcontentloaded' });
+await page.goto(`${url}/?screen=launch`, { waitUntil: 'domcontentloaded' });
 await page.getByRole('button', { name: /Ion Corsair/i }).click();
-await page.getByRole('button', { name: /Practice Skirmish/i }).click();
+await page.getByRole('button', { name: /Begin Battle/i }).click();
 await page.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 
 let snapshot = await state();
@@ -87,9 +87,9 @@ for (let turn = 0; turn < 80 && !snapshot.game?.winner; turn += 1) {
 }
 
 if (!snapshot.game?.winner) throw new Error('Could not finish a match within the verifier turn budget.');
-await page.getByRole('button', { name: 'Play again' }).waitFor();
+await page.getByRole('button', { name: 'Recast Fate' }).waitFor();
 await page.screenshot({ path: path.join(outDir, 'play-again-popover.png'), fullPage: false });
-await page.getByRole('button', { name: 'Play again' }).click();
+await page.getByRole('button', { name: 'Recast Fate' }).click();
 await page.waitForFunction(() => {
   const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
   return parsed.game?.round === 1 && !parsed.game?.winner;

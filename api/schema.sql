@@ -60,7 +60,72 @@ CREATE TABLE IF NOT EXISTS user_progress (
   matches_played INT UNSIGNED NOT NULL DEFAULT 0,
   wins INT UNSIGNED NOT NULL DEFAULT 0,
   losses INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000,
+  pve_matches INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_wins INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_losses INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_mmr INT UNSIGNED NOT NULL DEFAULT 1000,
+  pvp_matches INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_wins INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_losses INT UNSIGNED NOT NULL DEFAULT 0,
   CONSTRAINT user_progress_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  help_mode TINYINT(1) NOT NULL DEFAULT 0,
+  auto_end_turn TINYINT(1) NOT NULL DEFAULT 0,
+  opponent_play_speed DECIMAL(4,2) NOT NULL DEFAULT 1.00,
+  updated_at VARCHAR(32) NOT NULL,
+  CONSTRAINT user_settings_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_class_progress (
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  rank_points INT UNSIGNED NOT NULL DEFAULT 0,
+  matches_played INT UNSIGNED NOT NULL DEFAULT 0,
+  wins INT UNSIGNED NOT NULL DEFAULT 0,
+  losses INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000,
+  pve_matches INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_wins INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_losses INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_mmr INT UNSIGNED NOT NULL DEFAULT 1000,
+  pvp_matches INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_wins INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_losses INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (user_id, class_id),
+  KEY user_class_progress_rank_idx (class_id, rank_points DESC, wins DESC),
+  KEY user_class_progress_pve_idx (class_id, pve_mmr DESC, pve_wins DESC),
+  KEY user_class_progress_pvp_idx (class_id, pvp_mmr DESC, pvp_wins DESC),
+  CONSTRAINT user_class_progress_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS leaderboard_entries (
+  scope VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'global',
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  display_name VARCHAR(32) NOT NULL,
+  rank_points INT UNSIGNED NOT NULL DEFAULT 0,
+  matches_played INT UNSIGNED NOT NULL DEFAULT 0,
+  wins INT UNSIGNED NOT NULL DEFAULT 0,
+  losses INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000,
+  pve_matches INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_wins INT UNSIGNED NOT NULL DEFAULT 0,
+  pve_losses INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_mmr INT UNSIGNED NOT NULL DEFAULT 1000,
+  pvp_matches INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_wins INT UNSIGNED NOT NULL DEFAULT 0,
+  pvp_losses INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (scope, user_id, class_id),
+  KEY leaderboard_rank_idx (scope, class_id, rank_points DESC, wins DESC, matches_played ASC),
+  KEY leaderboard_pve_idx (scope, class_id, pve_mmr DESC, pve_wins DESC, pve_matches ASC),
+  KEY leaderboard_pvp_idx (scope, class_id, pvp_mmr DESC, pvp_wins DESC, pvp_matches ASC),
+  CONSTRAINT leaderboard_entries_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS inventory (
@@ -79,6 +144,7 @@ CREATE TABLE IF NOT EXISTS decks (
   class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   name VARCHAR(32) NOT NULL,
   card_ids_json JSON NOT NULL,
+  modifier_ids_json JSON NULL,
   is_equipped TINYINT(1) NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL,
   updated_at VARCHAR(32) NOT NULL,
@@ -137,9 +203,30 @@ CREATE TABLE IF NOT EXISTS matchmaking_queue (
 CREATE TABLE IF NOT EXISTS matchmaking_matches (
   match_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
   players_json JSON NOT NULL,
+  state_json JSON NULL,
+  status VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'reserved',
+  current_player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  winner_player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  ended_reason VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  turn_deadline_ms BIGINT UNSIGNED NULL,
+  last_seen_json JSON NULL,
+  action_count INT UNSIGNED NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NOT NULL,
   created_at_ms BIGINT UNSIGNED NOT NULL,
   KEY matchmaking_matches_created_idx (created_at_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS match_events (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  match_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  event_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  payload_json JSON NULL,
+  created_at VARCHAR(32) NOT NULL,
+  created_at_ms BIGINT UNSIGNED NOT NULL,
+  KEY match_events_match_idx (match_id, created_at_ms),
+  CONSTRAINT match_events_match_fk FOREIGN KEY (match_id) REFERENCES matchmaking_matches(match_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -148,5 +235,5 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO schema_meta (meta_key, meta_value)
-VALUES ('schema_version', '2')
+VALUES ('schema_version', '7')
 ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value);

@@ -12,12 +12,15 @@ final class Repository
     private const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
     private const NONCE_MS = 10 * 60 * 1000;
     private const QUEUE_STALE_MS = 10 * 60 * 1000;
+    private const TURN_TIMEOUT_MS = 90 * 1000;
+    private readonly GameRules $gameRules;
 
     public function __construct(
         private readonly PDO $db,
         private readonly GameData $gameData,
         private readonly string $apiScript,
     ) {
+        $this->gameRules = new GameRules($gameData);
         $this->migrateDeckStorage();
         $this->seedQuests();
     }
@@ -73,6 +76,7 @@ final class Repository
                     [$id, $username, $email, $displayName, $passwordHash, $timestamp, $timestamp],
                 );
                 $this->execute('INSERT INTO user_progress (user_id) VALUES (?)', [$id]);
+                $this->execute('INSERT INTO user_settings (user_id, updated_at) VALUES (?, ?)', [$id, $timestamp]);
             });
         } catch (PDOException $error) {
             if ($error->getCode() === '23000') {
@@ -214,6 +218,7 @@ final class Repository
                 [$userId, $username, $email, $displayName, $disabledHash, $timestamp, $timestamp],
             );
             $this->execute('INSERT INTO user_progress (user_id) VALUES (?)', [$userId]);
+            $this->execute('INSERT INTO user_settings (user_id, updated_at) VALUES (?, ?)', [$userId, $timestamp]);
             $this->execute(
                 'INSERT INTO oauth_accounts (provider, provider_subject, user_id, provider_email, created_at, updated_at) '
                 . 'VALUES (?, ?, ?, ?, ?, ?)',
@@ -230,12 +235,14 @@ final class Repository
             throw new AppException(404, 'User not found.');
         }
         $progress = $this->fetchOne('SELECT * FROM user_progress WHERE user_id = ?', [$userId]) ?? [];
+        $settings = $this->fetchOne('SELECT help_mode, auto_end_turn, opponent_play_speed FROM user_settings WHERE user_id = ?', [$userId]) ?? [];
         $inventoryRows = $this->fetchAll(
             'SELECT card_id, quantity, source, acquired_at FROM inventory WHERE user_id = ? ORDER BY acquired_at DESC',
             [$userId],
         );
-        $inventory = array_map(static fn(array $row): array => [
+        $inventory = array_map(fn(array $row): array => [
             'cardId' => $row['card_id'],
+            'itemType' => $this->gameData->itemType((string) $row['card_id']),
             'quantity' => (int) $row['quantity'],
             'source' => $row['source'],
             'acquiredAt' => $row['acquired_at'],
@@ -291,9 +298,18 @@ final class Repository
                 'wins' => (int) ($progress['wins'] ?? 0),
                 'losses' => (int) ($progress['losses'] ?? 0),
             ],
+            'skill' => [
+                'pve' => $this->skillRatingFromRow($progress, 'pve'),
+                'pvp' => $this->skillRatingFromRow($progress, 'pvp'),
+            ],
             'inventory' => $inventory,
             'decks' => $this->serializeDecks($userId),
             'quests' => $quests,
+            'settings' => [
+                'helpMode' => (bool) ($settings['help_mode'] ?? false),
+                'autoEndTurn' => (bool) ($settings['auto_end_turn'] ?? false),
+                'opponentPlaySpeed' => (float) ($settings['opponent_play_speed'] ?? 1.0),
+            ],
         ];
     }
 
@@ -305,6 +321,27 @@ final class Repository
         }
         $displayName = $this->normalizeDisplayName($displayNameValue, (string) $current['username']);
         $this->execute('UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?', [$displayName, self::nowIso(), $userId]);
+        return $this->buildProfile($userId);
+    }
+
+    public function updateSettings(string $userId, array $input): array
+    {
+        $this->migrateUserSettings();
+        $existing = $this->fetchOne('SELECT help_mode, auto_end_turn, opponent_play_speed FROM user_settings WHERE user_id = ?', [$userId]) ?? [
+            'help_mode' => 0,
+            'auto_end_turn' => 0,
+            'opponent_play_speed' => 1.0,
+        ];
+        $helpMode = array_key_exists('helpMode', $input) ? filter_var($input['helpMode'], FILTER_VALIDATE_BOOLEAN) : (bool) $existing['help_mode'];
+        $autoEndTurn = array_key_exists('autoEndTurn', $input) ? filter_var($input['autoEndTurn'], FILTER_VALIDATE_BOOLEAN) : (bool) $existing['auto_end_turn'];
+        $opponentPlaySpeed = array_key_exists('opponentPlaySpeed', $input)
+            ? max(0.5, min(2.0, (float) $input['opponentPlaySpeed']))
+            : (float) $existing['opponent_play_speed'];
+        $this->execute(
+            'INSERT INTO user_settings (user_id, help_mode, auto_end_turn, opponent_play_speed, updated_at) VALUES (?, ?, ?, ?, ?) '
+            . 'ON DUPLICATE KEY UPDATE help_mode = VALUES(help_mode), auto_end_turn = VALUES(auto_end_turn), opponent_play_speed = VALUES(opponent_play_speed), updated_at = VALUES(updated_at)',
+            [$userId, $helpMode ? 1 : 0, $autoEndTurn ? 1 : 0, $opponentPlaySpeed, self::nowIso()],
+        );
         return $this->buildProfile($userId);
     }
 
@@ -328,7 +365,7 @@ final class Repository
         return $this->fetchOne('SELECT avatar_mime AS mime, avatar_data AS data FROM users WHERE id = ?', [$userId]);
     }
 
-    public function saveDeck(string $userId, string $classId, mixed $nameValue, mixed $cardIdsValue, mixed $deckIdValue = null): array
+    public function saveDeck(string $userId, string $classId, mixed $nameValue, mixed $cardIdsValue, mixed $deckIdValue = null, mixed $modifierIdsValue = null): array
     {
         if (!in_array($classId, GameData::CLASS_IDS, true)) {
             throw new AppException(400, 'Unknown class.');
@@ -340,6 +377,7 @@ final class Repository
             }
         }
         $cardIds = $this->normalizeDeckCardIds($classId, $cardIds);
+        $modifierIds = $this->normalizeModifierIds($userId, $classId, is_array($modifierIdsValue) ? $modifierIdsValue : []);
         if (count($cardIds) !== count(GameData::DEFAULT_DECKS[$classId])) {
             throw new AppException(400, 'This class requires exactly ' . count(GameData::DEFAULT_DECKS[$classId]) . ' cards.');
         }
@@ -357,7 +395,7 @@ final class Repository
         $timestamp = self::nowIso();
         $name = $this->normalizeDisplayName($nameValue, 'Custom Loadout');
         $deckId = is_string($deckIdValue) && preg_match('/^[0-9a-f-]{36}$/i', $deckIdValue) ? $deckIdValue : null;
-        $this->transaction(function () use ($userId, $classId, $name, $cardIds, $timestamp, $deckId): void {
+        $this->transaction(function () use ($userId, $classId, $name, $cardIds, $modifierIds, $timestamp, $deckId): void {
             $existing = null;
             if ($deckId) {
                 $existing = $this->fetchOne(
@@ -377,15 +415,15 @@ final class Repository
             );
             if ($existing) {
                 $this->execute(
-                    'UPDATE decks SET name = ?, card_ids_json = ?, is_equipped = 1, updated_at = ? WHERE id = ?',
-                    [$name, self::encodeJson($cardIds), $timestamp, $existing['id']],
+                    'UPDATE decks SET name = ?, card_ids_json = ?, modifier_ids_json = ?, is_equipped = 1, updated_at = ? WHERE id = ?',
+                    [$name, self::encodeJson($cardIds), self::encodeJson($modifierIds), $timestamp, $existing['id']],
                 );
                 return;
             }
             $this->execute(
-                'INSERT INTO decks (id, user_id, class_id, name, card_ids_json, is_equipped, created_at, updated_at) '
-                . 'VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
-                [self::uuid(), $userId, $classId, $name, self::encodeJson($cardIds), $timestamp, $timestamp],
+                'INSERT INTO decks (id, user_id, class_id, name, card_ids_json, modifier_ids_json, is_equipped, created_at, updated_at) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
+                [self::uuid(), $userId, $classId, $name, self::encodeJson($cardIds), self::encodeJson($modifierIds), $timestamp, $timestamp],
             );
         });
         return $this->buildProfile($userId);
@@ -435,7 +473,8 @@ final class Repository
         }
         $rounds = max(1, min(99, (int) ($input['rounds'] ?? 1)));
         $won = ($input['won'] ?? false) === true;
-        $result = $this->transaction(function () use ($userId, $matchId, $classId, $rounds, $won): array {
+        $mode = ($input['mode'] ?? 'pve') === 'pvp' ? 'pvp' : 'pve';
+        $result = $this->transaction(function () use ($userId, $matchId, $classId, $rounds, $won, $mode): array {
             $existing = $this->fetchOne(
                 'SELECT reward_card_id, reward_quantity, rank_points FROM match_rewards WHERE user_id = ? AND match_id = ? FOR UPDATE',
                 [$userId, $matchId],
@@ -445,6 +484,7 @@ final class Repository
                     'duplicate' => true,
                     'drop' => [
                         'cardId' => $existing['reward_card_id'], 'quantity' => (int) $existing['reward_quantity'],
+                        'itemType' => $this->gameData->itemType((string) $existing['reward_card_id']),
                         'rarity' => $this->gameData->rewardRarity((string) $existing['reward_card_id']),
                     ],
                     'rankPoints' => (int) $existing['rank_points'], 'completedQuestIds' => [],
@@ -464,6 +504,7 @@ final class Repository
                 . 'wins = wins + ?, losses = losses + ? WHERE user_id = ?',
                 [$rankPoints, $won ? 1 : 0, $won ? 0 : 1, $userId],
             );
+            $this->updateLeaderboardStats($userId, $classId, $rankPoints, $won, $mode);
             $this->addInventory($userId, $drop['cardId'], $drop['quantity'], "match-drop:{$classId}:{$drop['rarity']}");
             $completedQuestIds = [];
             $previousQuestWasComplete = true;
@@ -495,6 +536,39 @@ final class Repository
         });
         $result['profile'] = $this->buildProfile($userId);
         return $result;
+    }
+
+    public function leaderboard(string $metricValue, string $classValue): array
+    {
+        $metric = in_array($metricValue, ['xp', 'pve', 'pvp'], true) ? $metricValue : 'xp';
+        $classId = in_array($classValue, GameData::CLASS_IDS, true) ? $classValue : 'global';
+        $scope = $classId === 'global' ? 'global' : 'class';
+        $order = match ($metric) {
+            'pve' => 'pve_mmr DESC, pve_wins DESC, pve_matches ASC',
+            'pvp' => 'pvp_mmr DESC, pvp_wins DESC, pvp_matches ASC',
+            default => 'rank_points DESC, wins DESC, matches_played ASC',
+        };
+        $rows = $this->fetchAll(
+            "SELECT * FROM leaderboard_entries WHERE scope = ? AND class_id = ? ORDER BY {$order}, updated_at ASC LIMIT 100",
+            [$scope, $classId],
+        );
+        return [
+            'metric' => $metric,
+            'classId' => $classId,
+            'rows' => array_map(fn(array $row, int $index): array => [
+                'rank' => $index + 1,
+                'displayName' => $row['display_name'],
+                'scope' => $row['scope'],
+                'classId' => $row['class_id'],
+                'rankPoints' => (int) $row['rank_points'],
+                'matchesPlayed' => (int) $row['matches_played'],
+                'wins' => (int) $row['wins'],
+                'losses' => (int) $row['losses'],
+                'pve' => $this->skillRatingFromRow($row, 'pve'),
+                'pvp' => $this->skillRatingFromRow($row, 'pvp'),
+                'updatedAt' => $row['updated_at'],
+            ], $rows, array_keys($rows)),
+        ];
     }
 
     public function claimQuest(string $userId, string $questId, mixed $classValue): array
@@ -529,6 +603,7 @@ final class Repository
             $cards = $config[$classId] ?? [];
             foreach ($cards as &$card) {
                 $this->addInventory($userId, (string) $card['cardId'], (int) $card['quantity'], "quest:{$questId}:{$classId}");
+                $card['itemType'] = $this->gameData->itemType((string) $card['cardId']);
                 $card['rarity'] = $this->gameData->rewardRarity((string) $card['cardId']);
             }
             unset($card);
@@ -559,6 +634,11 @@ final class Repository
         $incoming = ['playerId' => $playerId, 'playerName' => $playerName, 'classId' => $classId, 'joinedAt' => self::nowIso()];
         return $this->transaction(function () use ($playerId, $playerName, $classId, $now, $incoming): array {
             $this->removeStalePlayers();
+            $existingMatch = $this->recentMatchForPlayer($playerId);
+            if ($existingMatch) {
+                $this->execute('DELETE FROM matchmaking_queue WHERE player_id = ?', [$playerId]);
+                return ['status' => 'matched', 'match' => $existingMatch];
+            }
             $this->execute('DELETE FROM matchmaking_queue WHERE player_id = ?', [$playerId]);
             $opponent = $this->fetchOne(
                 'SELECT player_id, player_name, class_id, joined_at FROM matchmaking_queue '
@@ -567,17 +647,30 @@ final class Repository
             );
             if ($opponent) {
                 $this->execute('DELETE FROM matchmaking_queue WHERE player_id = ?', [$opponent['player_id']]);
+                $players = [
+                    ['playerId' => $opponent['player_id'], 'playerName' => $opponent['player_name'], 'classId' => $opponent['class_id'], 'joinedAt' => $opponent['joined_at'], 'side' => 'player'],
+                    $incoming + ['side' => 'enemy'],
+                ];
                 $match = [
                     'matchId' => self::uuid(), 'createdAt' => self::nowIso(),
-                    'players' => [
-                        ['playerId' => $opponent['player_id'], 'playerName' => $opponent['player_name'], 'classId' => $opponent['class_id'], 'joinedAt' => $opponent['joined_at']],
-                        $incoming,
-                    ],
+                    'players' => $players,
                 ];
+                $state = $this->gameRules->createMatchState($players);
+                $state['id'] = $match['matchId'];
+                $match['state'] = $state;
+                $match['status'] = 'active';
+                $currentPlayerId = $this->gameRules->currentPlayerId($players, $state);
+                $deadline = $now + self::TURN_TIMEOUT_MS;
+                $lastSeen = $this->initialLastSeen($players, $now);
                 $this->execute(
-                    'INSERT INTO matchmaking_matches (match_id, players_json, created_at, created_at_ms) VALUES (?, ?, ?, ?)',
-                    [$match['matchId'], self::encodeJson($match['players']), $match['createdAt'], $now],
+                    'INSERT INTO matchmaking_matches (match_id, players_json, state_json, status, current_player_id, winner_player_id, ended_reason, turn_deadline_ms, last_seen_json, action_count, created_at, updated_at, created_at_ms) '
+                    . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [
+                        $match['matchId'], self::encodeJson($match['players']), self::encodeJson($state), 'active',
+                        $currentPlayerId, null, null, $deadline, self::encodeJson($lastSeen), 0, $match['createdAt'], $match['createdAt'], $now,
+                    ],
                 );
+                $this->recordMatchEvent($match['matchId'], null, 'match_created', ['currentPlayerId' => $currentPlayerId, 'turnDeadlineMs' => $deadline]);
                 $old = $this->fetchAll('SELECT match_id FROM matchmaking_matches ORDER BY created_at_ms DESC LIMIT 18446744073709551615 OFFSET 25');
                 foreach ($old as $row) {
                     $this->execute('DELETE FROM matchmaking_matches WHERE match_id = ?', [$row['match_id']]);
@@ -600,6 +693,266 @@ final class Repository
         $statement = $this->execute('DELETE FROM matchmaking_queue WHERE player_id = ?', [$playerId]);
         $count = $this->fetchOne('SELECT COUNT(*) AS total FROM matchmaking_queue');
         return ['removed' => $statement->rowCount(), 'waitingPlayers' => (int) ($count['total'] ?? 0)];
+    }
+
+    public function getMatch(string $matchId, string $playerId): array
+    {
+        $match = $this->transaction(function () use ($matchId, $playerId): array {
+            $match = $this->loadMatchForPlayer($matchId, $playerId, true);
+            $players = self::decodeJson($match['players_json']);
+            $state = self::decodeJson($match['state_json']);
+            $this->touchMatchPlayer($match, $players, $playerId);
+            $this->enforceMatchDeadline($match, $players, $state);
+            return $match;
+        });
+        return $this->serializeMatchForPlayer($match, $playerId);
+    }
+
+    public function applyMatchAction(string $matchId, string $playerId, array $action): array
+    {
+        $match = $this->transaction(function () use ($matchId, $playerId, $action): array {
+            $match = $this->loadMatchForPlayer($matchId, $playerId, true);
+            $players = self::decodeJson($match['players_json']);
+            $state = self::decodeJson($match['state_json']);
+            $side = $this->sideForPlayer($players, $playerId);
+            $this->touchMatchPlayer($match, $players, $playerId);
+            $this->enforceMatchDeadline($match, $players, $state);
+            if (($match['status'] ?? 'active') !== 'active') {
+                return $match;
+            }
+            if (($match['current_player_id'] ?? null) !== $playerId) {
+                throw new AppException(409, 'Waiting for the rival pilot.');
+            }
+            $state = $this->gameRules->applyAction($state, $side, $action);
+            $status = ($state['winner'] ?? null) === null ? 'active' : 'complete';
+            $currentPlayerId = $status === 'active' ? $this->gameRules->currentPlayerId($players, $state) : null;
+            $winnerPlayerId = $status === 'complete' ? $this->playerIdForSide($players, (string) ($state['winner'] ?? '')) : null;
+            $turnDeadline = $status === 'active' ? self::nowMs() + self::TURN_TIMEOUT_MS : null;
+            $timestamp = self::nowIso();
+            $this->execute(
+                'UPDATE matchmaking_matches SET state_json = ?, status = ?, current_player_id = ?, winner_player_id = ?, ended_reason = ?, turn_deadline_ms = ?, action_count = action_count + 1, updated_at = ? WHERE match_id = ?',
+                [self::encodeJson($state), $status, $currentPlayerId, $winnerPlayerId, $status === 'complete' ? 'victory' : null, $turnDeadline, $timestamp, $matchId],
+            );
+            $this->recordMatchEvent($matchId, $playerId, 'action', ['type' => $action['type'] ?? 'unknown', 'nextPlayerId' => $currentPlayerId, 'status' => $status]);
+            $match['state_json'] = self::encodeJson($state);
+            $match['status'] = $status;
+            $match['current_player_id'] = $currentPlayerId;
+            $match['winner_player_id'] = $winnerPlayerId;
+            $match['ended_reason'] = $status === 'complete' ? 'victory' : null;
+            $match['turn_deadline_ms'] = $turnDeadline;
+            $match['action_count'] = (int) ($match['action_count'] ?? 0) + 1;
+            $match['updated_at'] = $timestamp;
+            return $match;
+        });
+        return $this->serializeMatchForPlayer($match, $playerId);
+    }
+
+    public function leaveMatch(string $matchId, string $playerId): array
+    {
+        $match = $this->transaction(function () use ($matchId, $playerId): array {
+            $match = $this->loadMatchForPlayer($matchId, $playerId, true);
+            if (($match['status'] ?? 'active') !== 'active') {
+                return $match;
+            }
+            $players = self::decodeJson($match['players_json']);
+            $state = self::decodeJson($match['state_json']);
+            $side = $this->sideForPlayer($players, $playerId);
+            $winnerSide = $side === 'player' ? 'enemy' : 'player';
+            $winnerPlayerId = $this->playerIdForSide($players, $winnerSide);
+            $state['winner'] = $winnerSide;
+            $this->prependLog($state, $this->playerNameForId($players, $playerId) . ' withdrew from the engagement.');
+            $timestamp = self::nowIso();
+            $this->execute(
+                'UPDATE matchmaking_matches SET state_json = ?, status = ?, current_player_id = NULL, winner_player_id = ?, ended_reason = ?, turn_deadline_ms = NULL, updated_at = ? WHERE match_id = ?',
+                [self::encodeJson($state), 'forfeit', $winnerPlayerId, 'forfeit', $timestamp, $matchId],
+            );
+            $this->recordMatchEvent($matchId, $playerId, 'forfeit', ['winnerPlayerId' => $winnerPlayerId]);
+            $match['state_json'] = self::encodeJson($state);
+            $match['status'] = 'forfeit';
+            $match['current_player_id'] = null;
+            $match['winner_player_id'] = $winnerPlayerId;
+            $match['ended_reason'] = 'forfeit';
+            $match['turn_deadline_ms'] = null;
+            $match['updated_at'] = $timestamp;
+            return $match;
+        });
+        return $this->serializeMatchForPlayer($match, $playerId);
+    }
+
+    private function recentMatchForPlayer(string $playerId): ?array
+    {
+        $rows = $this->fetchAll('SELECT * FROM matchmaking_matches ORDER BY created_at_ms DESC LIMIT 25');
+        foreach ($rows as $row) {
+            if (($row['status'] ?? 'reserved') !== 'active' || empty($row['state_json'])) {
+                continue;
+            }
+            $players = self::decodeJson($row['players_json']);
+            if (!is_array($players)) {
+                continue;
+            }
+            foreach ($players as $player) {
+                if (is_array($player) && ($player['playerId'] ?? null) === $playerId) {
+                    return [
+                        'matchId' => $row['match_id'], 'createdAt' => $row['created_at'], 'updatedAt' => $row['updated_at'] ?? $row['created_at'],
+                        'players' => $players, 'status' => $row['status'] ?? 'active',
+                        'currentPlayerId' => $row['current_player_id'] ?? null,
+                        'winnerPlayerId' => $row['winner_player_id'] ?? null,
+                        'endedReason' => $row['ended_reason'] ?? null,
+                        'turnDeadlineMs' => isset($row['turn_deadline_ms']) ? (int) $row['turn_deadline_ms'] : null,
+                        'serverTimeMs' => self::nowMs(),
+                        'state' => isset($row['state_json']) ? self::decodeJson($row['state_json']) : null,
+                    ];
+                }
+            }
+        }
+        return null;
+    }
+
+    private function loadMatchForPlayer(string $matchId, string $playerId, bool $forUpdate): array
+    {
+        if (!preg_match('/^[0-9a-f-]{36}$/i', $matchId)) {
+            throw new AppException(400, 'Invalid match ID.');
+        }
+        $suffix = $forUpdate ? ' FOR UPDATE' : '';
+        $match = $this->fetchOne("SELECT * FROM matchmaking_matches WHERE match_id = ?{$suffix}", [$matchId]);
+        if (!$match) {
+            throw new AppException(404, 'Match not found.');
+        }
+        $players = self::decodeJson($match['players_json']);
+        if ($this->sideForPlayer($players, $playerId) === null) {
+            throw new AppException(403, 'This player is not in the match.');
+        }
+        if (empty($match['state_json'])) {
+            throw new AppException(409, 'Match state is not ready.');
+        }
+        return $match;
+    }
+
+    private function serializeMatchForPlayer(array $match, string $playerId): array
+    {
+        $players = self::decodeJson($match['players_json']);
+        $state = self::decodeJson($match['state_json']);
+        return [
+            'matchId' => $match['match_id'],
+            'status' => $match['status'] ?? 'active',
+            'players' => $players,
+            'youAre' => $this->sideForPlayer($players, $playerId),
+            'currentPlayerId' => $match['current_player_id'] ?? $this->gameRules->currentPlayerId($players, $state),
+            'winnerPlayerId' => $match['winner_player_id'] ?? null,
+            'endedReason' => $match['ended_reason'] ?? null,
+            'turnDeadlineMs' => isset($match['turn_deadline_ms']) ? (int) $match['turn_deadline_ms'] : null,
+            'serverTimeMs' => self::nowMs(),
+            'state' => $state,
+            'createdAt' => $match['created_at'],
+            'updatedAt' => $match['updated_at'] ?? $match['created_at'],
+        ];
+    }
+
+    private function sideForPlayer(array $players, string $playerId): ?string
+    {
+        foreach ($players as $player) {
+            if (is_array($player) && ($player['playerId'] ?? null) === $playerId) {
+                return (string) ($player['side'] ?? '');
+            }
+        }
+        return null;
+    }
+
+    private function initialLastSeen(array $players, int $timestamp): array
+    {
+        $lastSeen = [];
+        foreach ($players as $player) {
+            if (is_array($player) && is_string($player['playerId'] ?? null)) {
+                $lastSeen[$player['playerId']] = $timestamp;
+            }
+        }
+        return $lastSeen;
+    }
+
+    private function touchMatchPlayer(array &$match, array $players, string $playerId): void
+    {
+        if ($this->sideForPlayer($players, $playerId) === null) {
+            return;
+        }
+        $lastSeen = self::decodeJson($match['last_seen_json'] ?? '{}');
+        if (!is_array($lastSeen)) {
+            $lastSeen = [];
+        }
+        $lastSeen[$playerId] = self::nowMs();
+        $match['last_seen_json'] = self::encodeJson($lastSeen);
+        $this->execute('UPDATE matchmaking_matches SET last_seen_json = ?, updated_at = ? WHERE match_id = ?', [$match['last_seen_json'], self::nowIso(), $match['match_id']]);
+    }
+
+    private function enforceMatchDeadline(array &$match, array $players, array &$state): void
+    {
+        if (($match['status'] ?? 'active') !== 'active') {
+            return;
+        }
+        $deadline = isset($match['turn_deadline_ms']) ? (int) $match['turn_deadline_ms'] : 0;
+        $currentPlayerId = (string) ($match['current_player_id'] ?? $this->gameRules->currentPlayerId($players, $state) ?? '');
+        if ($deadline > 0 && self::nowMs() <= $deadline) {
+            return;
+        }
+        if ($currentPlayerId === '') {
+            $currentPlayerId = (string) ($this->gameRules->currentPlayerId($players, $state) ?? '');
+        }
+        $losingSide = $this->sideForPlayer($players, $currentPlayerId);
+        if ($losingSide === null) {
+            return;
+        }
+        $winnerSide = $losingSide === 'player' ? 'enemy' : 'player';
+        $winnerPlayerId = $this->playerIdForSide($players, $winnerSide);
+        $state['winner'] = $winnerSide;
+        $this->prependLog($state, $this->playerNameForId($players, $currentPlayerId) . ' timed out on their action clock.');
+        $timestamp = self::nowIso();
+        $this->execute(
+            'UPDATE matchmaking_matches SET state_json = ?, status = ?, current_player_id = NULL, winner_player_id = ?, ended_reason = ?, turn_deadline_ms = NULL, updated_at = ? WHERE match_id = ?',
+            [self::encodeJson($state), 'timeout', $winnerPlayerId, 'timeout', $timestamp, $match['match_id']],
+        );
+        $this->recordMatchEvent($match['match_id'], $currentPlayerId, 'timeout', ['winnerPlayerId' => $winnerPlayerId, 'deadlineMs' => $deadline]);
+        $match['state_json'] = self::encodeJson($state);
+        $match['status'] = 'timeout';
+        $match['current_player_id'] = null;
+        $match['winner_player_id'] = $winnerPlayerId;
+        $match['ended_reason'] = 'timeout';
+        $match['turn_deadline_ms'] = null;
+        $match['updated_at'] = $timestamp;
+    }
+
+    private function playerIdForSide(array $players, string $side): ?string
+    {
+        foreach ($players as $player) {
+            if (is_array($player) && ($player['side'] ?? null) === $side) {
+                return is_string($player['playerId'] ?? null) ? $player['playerId'] : null;
+            }
+        }
+        return null;
+    }
+
+    private function playerNameForId(array $players, string $playerId): string
+    {
+        foreach ($players as $player) {
+            if (is_array($player) && ($player['playerId'] ?? null) === $playerId) {
+                return (string) ($player['playerName'] ?? 'A rival pilot');
+            }
+        }
+        return 'A rival pilot';
+    }
+
+    private function prependLog(array &$state, string $entry): void
+    {
+        $log = is_array($state['log'] ?? null) ? $state['log'] : [];
+        array_unshift($log, $entry);
+        $state['log'] = array_slice($log, 0, 9);
+    }
+
+    private function recordMatchEvent(string $matchId, ?string $playerId, string $eventType, array $payload): void
+    {
+        $timestamp = self::nowIso();
+        $this->execute(
+            'INSERT INTO match_events (match_id, player_id, event_type, payload_json, created_at, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)',
+            [$matchId, $playerId, $eventType, self::encodeJson($payload), $timestamp, self::nowMs()],
+        );
     }
 
     private function seedQuests(): void
@@ -632,18 +985,231 @@ final class Repository
             if (!$this->indexExists('decks', 'decks_user_class_idx')) {
                 $this->execute('ALTER TABLE decks ADD KEY decks_user_class_idx (user_id, class_id)');
             }
+            if (!$this->columnExists('decks', 'modifier_ids_json')) {
+                $this->execute('ALTER TABLE decks ADD modifier_ids_json JSON NULL AFTER card_ids_json');
+            }
+        } catch (Throwable $error) {
+            // Schema import errors are surfaced by the route that needed the table. This keeps health checks readable on partial installs.
+            error_log('Astral Rift deck schema migration warning: ' . $error->getMessage());
+        }
+        try {
+            $this->migrateMatchStateStorage();
+        } catch (Throwable $error) {
+            error_log('Astral Rift match schema migration warning: ' . $error->getMessage());
+        }
+        try {
+            $this->migrateLeaderboardStorage();
+        } catch (Throwable $error) {
+            error_log('Astral Rift leaderboard schema migration warning: ' . $error->getMessage());
+        }
+        try {
+            $this->migrateUserSettings();
+        } catch (Throwable $error) {
+            error_log('Astral Rift settings schema migration warning: ' . $error->getMessage());
+        }
+        try {
             $this->execute(
-                "INSERT INTO schema_meta (meta_key, meta_value) VALUES ('schema_version', '2') "
+                "INSERT INTO schema_meta (meta_key, meta_value) VALUES ('schema_version', '7') "
                 . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)',
             );
-        } catch (Throwable) {
-            // Schema import errors are surfaced by the route that needed the table. This keeps health checks readable on partial installs.
+        } catch (Throwable $error) {
+            error_log('Astral Rift schema version migration warning: ' . $error->getMessage());
         }
     }
 
     private function indexExists(string $table, string $index): bool
     {
         return $this->fetchOne("SHOW INDEX FROM {$table} WHERE Key_name = ?", [$index]) !== null;
+    }
+
+    private function columnExists(string $table, string $column): bool
+    {
+        return $this->fetchOne("SHOW COLUMNS FROM {$table} LIKE ?", [$column]) !== null;
+    }
+
+    private function migrateUserSettings(): void
+    {
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS user_settings ('
+            . 'user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'help_mode TINYINT(1) NOT NULL DEFAULT 0, auto_end_turn TINYINT(1) NOT NULL DEFAULT 0, '
+            . 'opponent_play_speed DECIMAL(4,2) NOT NULL DEFAULT 1.00, '
+            . 'updated_at VARCHAR(32) NOT NULL, '
+            . 'CONSTRAINT user_settings_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        if (!$this->columnExists('user_settings', 'help_mode')) {
+            $this->execute('ALTER TABLE user_settings ADD help_mode TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        if (!$this->columnExists('user_settings', 'auto_end_turn')) {
+            $this->execute('ALTER TABLE user_settings ADD auto_end_turn TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        if (!$this->columnExists('user_settings', 'opponent_play_speed')) {
+            $this->execute('ALTER TABLE user_settings ADD opponent_play_speed DECIMAL(4,2) NOT NULL DEFAULT 1.00 AFTER auto_end_turn');
+        }
+        if (!$this->columnExists('user_settings', 'updated_at')) {
+            $this->execute('ALTER TABLE user_settings ADD updated_at VARCHAR(32) NOT NULL');
+        }
+        $this->execute(
+            'INSERT INTO user_settings (user_id, updated_at) SELECT id, ? FROM users '
+            . 'ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
+            [self::nowIso()],
+        );
+    }
+
+    private function migrateMatchStateStorage(): void
+    {
+        if (!$this->columnExists('matchmaking_matches', 'state_json')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD state_json JSON NULL AFTER players_json');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'status')) {
+            $this->execute("ALTER TABLE matchmaking_matches ADD status VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'reserved' AFTER state_json");
+        }
+        if (!$this->columnExists('matchmaking_matches', 'current_player_id')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD current_player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER status');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'winner_player_id')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD winner_player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER current_player_id');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'ended_reason')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD ended_reason VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER winner_player_id');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'turn_deadline_ms')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD turn_deadline_ms BIGINT UNSIGNED NULL AFTER ended_reason');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'last_seen_json')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD last_seen_json JSON NULL AFTER turn_deadline_ms');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'action_count')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD action_count INT UNSIGNED NOT NULL DEFAULT 0 AFTER last_seen_json');
+        }
+        if (!$this->columnExists('matchmaking_matches', 'updated_at')) {
+            $this->execute('ALTER TABLE matchmaking_matches ADD updated_at VARCHAR(32) NOT NULL DEFAULT \'\' AFTER created_at');
+            $this->execute('UPDATE matchmaking_matches SET updated_at = created_at WHERE updated_at = \'\'');
+        }
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS match_events ('
+            . 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, '
+            . 'match_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL, '
+            . 'event_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'payload_json JSON NULL, created_at VARCHAR(32) NOT NULL, created_at_ms BIGINT UNSIGNED NOT NULL, '
+            . 'KEY match_events_match_idx (match_id, created_at_ms), '
+            . 'CONSTRAINT match_events_match_fk FOREIGN KEY (match_id) REFERENCES matchmaking_matches(match_id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->execute("UPDATE matchmaking_matches SET status = 'reserved' WHERE state_json IS NULL AND status = 'active'");
+    }
+
+    private function migrateLeaderboardStorage(): void
+    {
+        $skillColumns = [
+            'pve_mmr' => 'INT UNSIGNED NOT NULL DEFAULT 1000',
+            'pve_matches' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pve_wins' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pve_losses' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pvp_mmr' => 'INT UNSIGNED NOT NULL DEFAULT 1000',
+            'pvp_matches' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pvp_wins' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pvp_losses' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+        ];
+        foreach ($skillColumns as $column => $definition) {
+            if (!$this->columnExists('user_progress', $column)) {
+                $this->execute("ALTER TABLE user_progress ADD {$column} {$definition}");
+            }
+        }
+        $this->execute('UPDATE user_progress SET pve_mmr = LEAST(3000, 1000 + FLOOR(rank_points / 5)) WHERE pve_matches = 0');
+        $this->execute('UPDATE user_progress SET pvp_mmr = LEAST(3000, 1000 + FLOOR(rank_points / 5)) WHERE pvp_matches = 0');
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS user_class_progress ('
+            . 'user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'rank_points INT UNSIGNED NOT NULL DEFAULT 0, matches_played INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'wins INT UNSIGNED NOT NULL DEFAULT 0, losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pve_matches INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pve_wins INT UNSIGNED NOT NULL DEFAULT 0, pve_losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pvp_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pvp_matches INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pvp_wins INT UNSIGNED NOT NULL DEFAULT 0, pvp_losses INT UNSIGNED NOT NULL DEFAULT 0, updated_at VARCHAR(32) NOT NULL, '
+            . 'PRIMARY KEY (user_id, class_id), KEY user_class_progress_rank_idx (class_id, rank_points DESC, wins DESC), '
+            . 'KEY user_class_progress_pve_idx (class_id, pve_mmr DESC, pve_wins DESC), '
+            . 'KEY user_class_progress_pvp_idx (class_id, pvp_mmr DESC, pvp_wins DESC), '
+            . 'CONSTRAINT user_class_progress_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        foreach ($skillColumns as $column => $definition) {
+            if (!$this->columnExists('user_class_progress', $column)) {
+                $this->execute("ALTER TABLE user_class_progress ADD {$column} {$definition}");
+            }
+        }
+        $this->execute('UPDATE user_class_progress SET pve_mmr = LEAST(3000, 1000 + FLOOR(rank_points / 5)) WHERE pve_matches = 0');
+        $this->execute('UPDATE user_class_progress SET pvp_mmr = LEAST(3000, 1000 + FLOOR(rank_points / 5)) WHERE pvp_matches = 0');
+        if (!$this->indexExists('user_class_progress', 'user_class_progress_pve_idx')) {
+            $this->execute('ALTER TABLE user_class_progress ADD KEY user_class_progress_pve_idx (class_id, pve_mmr DESC, pve_wins DESC)');
+        }
+        if (!$this->indexExists('user_class_progress', 'user_class_progress_pvp_idx')) {
+            $this->execute('ALTER TABLE user_class_progress ADD KEY user_class_progress_pvp_idx (class_id, pvp_mmr DESC, pvp_wins DESC)');
+        }
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS leaderboard_entries ('
+            . 'scope VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . "class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'global', "
+            . 'user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, display_name VARCHAR(32) NOT NULL, '
+            . 'rank_points INT UNSIGNED NOT NULL DEFAULT 0, matches_played INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'wins INT UNSIGNED NOT NULL DEFAULT 0, losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pve_matches INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pve_wins INT UNSIGNED NOT NULL DEFAULT 0, pve_losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pvp_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pvp_matches INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pvp_wins INT UNSIGNED NOT NULL DEFAULT 0, pvp_losses INT UNSIGNED NOT NULL DEFAULT 0, updated_at VARCHAR(32) NOT NULL, '
+            . 'PRIMARY KEY (scope, user_id, class_id), KEY leaderboard_rank_idx (scope, class_id, rank_points DESC, wins DESC, matches_played ASC), '
+            . 'KEY leaderboard_pve_idx (scope, class_id, pve_mmr DESC, pve_wins DESC, pve_matches ASC), '
+            . 'KEY leaderboard_pvp_idx (scope, class_id, pvp_mmr DESC, pvp_wins DESC, pvp_matches ASC), '
+            . 'CONSTRAINT leaderboard_entries_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        foreach ($skillColumns as $column => $definition) {
+            if (!$this->columnExists('leaderboard_entries', $column)) {
+                $this->execute("ALTER TABLE leaderboard_entries ADD {$column} {$definition}");
+            }
+        }
+        if (!$this->indexExists('leaderboard_entries', 'leaderboard_pve_idx')) {
+            $this->execute('ALTER TABLE leaderboard_entries ADD KEY leaderboard_pve_idx (scope, class_id, pve_mmr DESC, pve_wins DESC, pve_matches ASC)');
+        }
+        if (!$this->indexExists('leaderboard_entries', 'leaderboard_pvp_idx')) {
+            $this->execute('ALTER TABLE leaderboard_entries ADD KEY leaderboard_pvp_idx (scope, class_id, pvp_mmr DESC, pvp_wins DESC, pvp_matches ASC)');
+        }
+        $this->seedLeaderboardEntries();
+    }
+
+    private function seedLeaderboardEntries(): void
+    {
+        $timestamp = self::nowIso();
+        $this->execute(
+            'INSERT INTO leaderboard_entries (scope, class_id, user_id, display_name, rank_points, matches_played, wins, losses, '
+            . 'pve_mmr, pve_matches, pve_wins, pve_losses, pvp_mmr, pvp_matches, pvp_wins, pvp_losses, updated_at) '
+            . "SELECT 'global', 'global', users.id, users.display_name, user_progress.rank_points, user_progress.matches_played, "
+            . 'user_progress.wins, user_progress.losses, user_progress.pve_mmr, user_progress.pve_matches, user_progress.pve_wins, user_progress.pve_losses, '
+            . 'user_progress.pvp_mmr, user_progress.pvp_matches, user_progress.pvp_wins, user_progress.pvp_losses, ? '
+            . 'FROM users JOIN user_progress ON user_progress.user_id = users.id '
+            . 'ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), rank_points = VALUES(rank_points), matches_played = VALUES(matches_played), '
+            . 'wins = VALUES(wins), losses = VALUES(losses), pve_mmr = VALUES(pve_mmr), pve_matches = VALUES(pve_matches), '
+            . 'pve_wins = VALUES(pve_wins), pve_losses = VALUES(pve_losses), pvp_mmr = VALUES(pvp_mmr), pvp_matches = VALUES(pvp_matches), '
+            . 'pvp_wins = VALUES(pvp_wins), pvp_losses = VALUES(pvp_losses), updated_at = VALUES(updated_at)',
+            [$timestamp],
+        );
+        $this->execute(
+            'INSERT INTO leaderboard_entries (scope, class_id, user_id, display_name, rank_points, matches_played, wins, losses, '
+            . 'pve_mmr, pve_matches, pve_wins, pve_losses, pvp_mmr, pvp_matches, pvp_wins, pvp_losses, updated_at) '
+            . "SELECT 'class', user_class_progress.class_id, users.id, users.display_name, user_class_progress.rank_points, "
+            . 'user_class_progress.matches_played, user_class_progress.wins, user_class_progress.losses, user_class_progress.pve_mmr, '
+            . 'user_class_progress.pve_matches, user_class_progress.pve_wins, user_class_progress.pve_losses, user_class_progress.pvp_mmr, '
+            . 'user_class_progress.pvp_matches, user_class_progress.pvp_wins, user_class_progress.pvp_losses, ? '
+            . 'FROM users JOIN user_class_progress ON user_class_progress.user_id = users.id '
+            . 'ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), rank_points = VALUES(rank_points), matches_played = VALUES(matches_played), '
+            . 'wins = VALUES(wins), losses = VALUES(losses), pve_mmr = VALUES(pve_mmr), pve_matches = VALUES(pve_matches), '
+            . 'pve_wins = VALUES(pve_wins), pve_losses = VALUES(pve_losses), pvp_mmr = VALUES(pvp_mmr), pvp_matches = VALUES(pvp_matches), '
+            . 'pvp_wins = VALUES(pvp_wins), pvp_losses = VALUES(pvp_losses), updated_at = VALUES(updated_at)',
+            [$timestamp],
+        );
     }
 
     private function serializeDecks(string $userId): array
@@ -661,7 +1227,12 @@ final class Repository
             foreach ($classRows as $row) {
                 $deck = [
                     'id' => $row['id'], 'name' => $row['name'], 'classId' => $classId,
-                    'cardIds' => $this->normalizeDeckCardIds($classId, self::decodeJson($row['card_ids_json'])), 'updatedAt' => $row['updated_at'],
+                    'cardIds' => $this->normalizeDeckCardIds($classId, self::decodeJson($row['card_ids_json'])),
+                    'modifierIds' => array_values(array_filter(
+                        self::decodeJson($row['modifier_ids_json'] ?? '[]'),
+                        fn(mixed $modifierId): bool => is_string($modifierId) && $this->gameData->itemType($modifierId) === 'modifier' && $this->gameData->itemClass($modifierId) === $classId,
+                    )),
+                    'updatedAt' => $row['updated_at'],
                 ];
                 $customDecks[] = $deck;
                 if ((bool) $row['is_equipped']) {
@@ -671,7 +1242,7 @@ final class Repository
             $defaultId = "default-{$classId}";
             $custom = $equipped ?? ($customDecks[0] ?? null);
             $result[$classId] = [
-                'default' => ['id' => $defaultId, 'name' => 'Standard Issue', 'classId' => $classId, 'cardIds' => GameData::DEFAULT_DECKS[$classId]],
+                'default' => ['id' => $defaultId, 'name' => 'Standard Issue', 'classId' => $classId, 'cardIds' => GameData::DEFAULT_DECKS[$classId], 'modifierIds' => []],
                 'custom' => $custom,
                 'customDecks' => $customDecks,
                 'equippedDeckId' => $equipped ? $equipped['id'] : $defaultId,
@@ -708,6 +1279,31 @@ final class Repository
         return $valid;
     }
 
+    private function normalizeModifierIds(string $userId, string $classId, array $modifierIds): array
+    {
+        $owned = [];
+        foreach ($this->fetchAll('SELECT card_id, quantity FROM inventory WHERE user_id = ?', [$userId]) as $row) {
+            $itemId = (string) $row['card_id'];
+            if ((int) $row['quantity'] > 0 && $this->gameData->itemType($itemId) === 'modifier' && $this->gameData->itemClass($itemId) === $classId) {
+                $owned[$itemId] = true;
+            }
+        }
+        $valid = [];
+        foreach ($modifierIds as $modifierId) {
+            if (!is_string($modifierId) || isset($valid[$modifierId])) {
+                continue;
+            }
+            if (!isset($owned[$modifierId])) {
+                throw new AppException(400, "Modifier {$modifierId} is not available.");
+            }
+            $valid[$modifierId] = true;
+            if (count($valid) >= 3) {
+                break;
+            }
+        }
+        return array_keys($valid);
+    }
+
     private function addInventory(string $userId, string $cardId, int $quantity, string $source): void
     {
         $this->execute(
@@ -717,11 +1313,112 @@ final class Repository
         );
     }
 
+    private function updateLeaderboardStats(string $userId, string $classId, int $rankPoints, bool $won, string $mode): void
+    {
+        $timestamp = self::nowIso();
+        $progress = $this->fetchOne('SELECT * FROM user_progress WHERE user_id = ? FOR UPDATE', [$userId]) ?? [];
+        $classProgress = $this->fetchOne(
+            'SELECT * FROM user_class_progress WHERE user_id = ? AND class_id = ? FOR UPDATE',
+            [$userId, $classId],
+        ) ?? [];
+        $globalRating = $this->nextSkillRating($progress, $mode, $won, (int) ($progress['rank_points'] ?? 0));
+        $classRating = $this->nextSkillRating($classProgress, $mode, $won, (int) ($classProgress['rank_points'] ?? 0) + $rankPoints);
+        $modeMatches = "{$mode}_matches";
+        $modeWins = "{$mode}_wins";
+        $modeLosses = "{$mode}_losses";
+        $modeMmr = "{$mode}_mmr";
+        $this->execute(
+            "UPDATE user_progress SET {$modeMmr} = ?, {$modeMatches} = {$modeMatches} + 1, {$modeWins} = {$modeWins} + ?, {$modeLosses} = {$modeLosses} + ? WHERE user_id = ?",
+            [$globalRating, $won ? 1 : 0, $won ? 0 : 1, $userId],
+        );
+        $classSkill = [
+            'pve_mmr' => (int) ($classProgress['pve_mmr'] ?? 1000),
+            'pve_matches' => 0,
+            'pve_wins' => 0,
+            'pve_losses' => 0,
+            'pvp_mmr' => (int) ($classProgress['pvp_mmr'] ?? 1000),
+            'pvp_matches' => 0,
+            'pvp_wins' => 0,
+            'pvp_losses' => 0,
+        ];
+        $classSkill[$modeMmr] = $classRating;
+        $classSkill[$modeMatches] = 1;
+        $classSkill[$modeWins] = $won ? 1 : 0;
+        $classSkill[$modeLosses] = $won ? 0 : 1;
+        $this->execute(
+            'INSERT INTO user_class_progress (user_id, class_id, rank_points, matches_played, wins, losses, '
+            . 'pve_mmr, pve_matches, pve_wins, pve_losses, pvp_mmr, pvp_matches, pvp_wins, pvp_losses, updated_at) '
+            . 'VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE rank_points = rank_points + VALUES(rank_points), '
+            . 'matches_played = matches_played + 1, wins = wins + VALUES(wins), losses = losses + VALUES(losses), '
+            . "{$modeMmr} = VALUES({$modeMmr}), {$modeMatches} = {$modeMatches} + VALUES({$modeMatches}), "
+            . "{$modeWins} = {$modeWins} + VALUES({$modeWins}), {$modeLosses} = {$modeLosses} + VALUES({$modeLosses}), updated_at = VALUES(updated_at)",
+            [
+                $userId, $classId, $rankPoints, $won ? 1 : 0, $won ? 0 : 1,
+                $classSkill['pve_mmr'], $classSkill['pve_matches'], $classSkill['pve_wins'], $classSkill['pve_losses'],
+                $classSkill['pvp_mmr'], $classSkill['pvp_matches'], $classSkill['pvp_wins'], $classSkill['pvp_losses'],
+                $timestamp,
+            ],
+        );
+        $user = $this->fetchOne('SELECT display_name FROM users WHERE id = ?', [$userId]);
+        $displayName = (string) ($user['display_name'] ?? 'Vector Pilot');
+        $progress = $this->fetchOne('SELECT * FROM user_progress WHERE user_id = ?', [$userId]);
+        if ($progress) {
+            $this->upsertLeaderboardEntry('global', 'global', $userId, $displayName, $progress, $timestamp);
+        }
+        $classProgress = $this->fetchOne(
+            'SELECT * FROM user_class_progress WHERE user_id = ? AND class_id = ?',
+            [$userId, $classId],
+        );
+        if ($classProgress) {
+            $this->upsertLeaderboardEntry('class', $classId, $userId, $displayName, $classProgress, $timestamp);
+        }
+    }
+
+    private function upsertLeaderboardEntry(string $scope, ?string $classId, string $userId, string $displayName, array $stats, string $timestamp): void
+    {
+        $this->execute(
+            'INSERT INTO leaderboard_entries (scope, class_id, user_id, display_name, rank_points, matches_played, wins, losses, '
+            . 'pve_mmr, pve_matches, pve_wins, pve_losses, pvp_mmr, pvp_matches, pvp_wins, pvp_losses, updated_at) '
+            . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), '
+            . 'rank_points = VALUES(rank_points), matches_played = VALUES(matches_played), wins = VALUES(wins), '
+            . 'losses = VALUES(losses), pve_mmr = VALUES(pve_mmr), pve_matches = VALUES(pve_matches), '
+            . 'pve_wins = VALUES(pve_wins), pve_losses = VALUES(pve_losses), pvp_mmr = VALUES(pvp_mmr), '
+            . 'pvp_matches = VALUES(pvp_matches), pvp_wins = VALUES(pvp_wins), pvp_losses = VALUES(pvp_losses), updated_at = VALUES(updated_at)',
+            [
+                $scope, $classId, $userId, $displayName, (int) $stats['rank_points'], (int) $stats['matches_played'],
+                (int) $stats['wins'], (int) $stats['losses'],
+                (int) ($stats['pve_mmr'] ?? 1000), (int) ($stats['pve_matches'] ?? 0), (int) ($stats['pve_wins'] ?? 0), (int) ($stats['pve_losses'] ?? 0),
+                (int) ($stats['pvp_mmr'] ?? 1000), (int) ($stats['pvp_matches'] ?? 0), (int) ($stats['pvp_wins'] ?? 0), (int) ($stats['pvp_losses'] ?? 0),
+                $timestamp,
+            ],
+        );
+    }
+
+    private function nextSkillRating(array $stats, string $mode, bool $won, int $rankPoints): int
+    {
+        $matches = (int) ($stats["{$mode}_matches"] ?? 0);
+        $current = $matches > 0 ? (int) ($stats["{$mode}_mmr"] ?? 1000) : 1000 + min(900, intdiv(max(0, $rankPoints), 5));
+        $step = max(10, 32 - min(18, intdiv($matches, 8)));
+        return max(100, min(3000, $current + ($won ? $step : -$step)));
+    }
+
+    private function skillRatingFromRow(array $row, string $mode): array
+    {
+        return [
+            'rating' => (int) ($row["{$mode}_mmr"] ?? 1000),
+            'matches' => (int) ($row["{$mode}_matches"] ?? 0),
+            'wins' => (int) ($row["{$mode}_wins"] ?? 0),
+            'losses' => (int) ($row["{$mode}_losses"] ?? 0),
+        ];
+    }
+
     private function chooseMatchDrop(string $classId): array
     {
         $roll = random_int(0, 999);
         $rarity = $roll < 700 ? 'rare' : ($roll < 950 ? 'legendary' : 'exotic');
-        $all = $this->gameData->rewardCardsForClass($classId);
+        $all = random_int(0, 99) < 22
+            ? $this->gameData->modifiersForClass($classId)
+            : $this->gameData->rewardCardsForClass($classId);
         $pool = array_values(array_filter($all, static fn(array $card): bool => $card['rarity'] === $rarity));
         if (!$pool) {
             $pool = $all;
@@ -731,7 +1428,7 @@ final class Repository
         }
         $card = $pool[random_int(0, count($pool) - 1)];
         return [
-            'cardId' => $card['id'], 'rarity' => $card['rarity'],
+            'cardId' => $card['id'], 'itemType' => $this->gameData->itemType((string) $card['id']), 'rarity' => $card['rarity'],
             'quantity' => $card['rarity'] === 'rare' && random_int(0, 99) < 15 ? 2 : 1,
         ];
     }

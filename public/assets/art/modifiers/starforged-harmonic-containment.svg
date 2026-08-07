@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 860" role="img" aria-label="Harmonic Containment">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="38%" r="68%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="0.34" stop-color="#61efff" stop-opacity="0.58"/><stop offset="1" stop-color="#050817"/></radialGradient>
+    <linearGradient id="l" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#61efff"/><stop offset="0.55" stop-color="#ab7cff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="640" height="860" fill="#050817"/>
+  <rect x="22" y="22" width="596" height="816" rx="42" fill="url(#g)" stroke="url(#l)" stroke-width="7"/>
+  <g opacity="0.42" stroke="#ffffff" stroke-width="2">
+    <path d="M80 140 C230 80 410 80 560 140" fill="none"/>
+    <path d="M70 710 C220 780 420 780 570 710" fill="none"/>
+    <path d="M320 70 L320 790 M90 430 L550 430"/>
+  </g>
+  <g filter="url(#glow)" stroke="url(#l)" stroke-width="10" fill="none" stroke-linejoin="round">
+    <path d="M320 138 L482 255 L420 602 L320 724 L220 602 L158 255 Z"/>
+    <path d="M320 190 L392 292 L362 548 L320 628 L278 548 L248 292 Z"/>
+    <path d="M202 384 H438 M230 488 H410"/>
+  </g>
+  <circle cx="320" cy="430" r="72" fill="#050817" stroke="url(#l)" stroke-width="6" filter="url(#glow)"/>
+  <text x="320" y="450" text-anchor="middle" font-family="Oxanium, Arial, sans-serif" font-size="58" font-weight="900" fill="#ffffff">HC</text>
+  <text x="320" y="790" text-anchor="middle" font-family="Oxanium, Arial, sans-serif" font-size="28" font-weight="800" fill="#ffffff" opacity="0.9">STUDY</text>
+</svg>

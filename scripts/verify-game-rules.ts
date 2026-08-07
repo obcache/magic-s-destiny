@@ -77,21 +77,32 @@ const retainedCards = refillState.player.hand.slice(0, 4);
 const retainedIds = new Set(retainedCards.map((card) => card.instanceId));
 refillState.player.hand = retainedCards;
 const afterEnemyTurn = runEnemyTurn(endPlayerTurn(refillState));
-assert(afterEnemyTurn.player.hand.length === 5, 'Open hand slot was not refilled to five cards.');
+assert(afterEnemyTurn.player.hand.length === 7, 'Open hand slot was not refilled to seven cards.');
 for (const instanceId of retainedIds) {
   assert(
     afterEnemyTurn.player.hand.some((card) => card.instanceId === instanceId),
     `Unused card ${instanceId} was replaced during turn refill.`,
   );
 }
+const secondPlayerRelief = endPlayerTurn(createGame('starforged', 'broodmind', 'Player', 'Enemy'));
+assert(secondPlayerRelief.enemy.maxCharge === 3, 'Second player first turn should still advance max charge normally.');
+assert(secondPlayerRelief.enemy.charge === 5, 'Second player did not receive +2 first-turn charge relief.');
+assert(secondPlayerRelief.secondTurnBonusApplied === true, 'Second-player charge relief was not marked as applied.');
+
+const regenerationState = createGame('broodmind', 'starforged', 'Player', 'Enemy', undefined, undefined, 7, ['mitochondrial-starbloom']);
+regenerationState.player.hp = 24;
+regenerationState.enemy.hand = [];
+regenerationState.enemy.board = [];
+const regenerated = runEnemyTurn(endPlayerTurn(regenerationState));
+assert(regenerated.player.hp === 25, 'Mitochondrial Starbloom did not regenerate one core health at turn start.');
 
 assert(cards.every((card) => card.kind === 'unit' || card.kind === 'ability'), 'Catalog has an unclear card kind.');
 for (const classId of ['starforged', 'broodmind', 'corsair'] as const) {
   assert(defaultDeckForClass(classId).length === 24, `${classId} default deck is not 24 cards.`);
   const classRewards = cards.filter((card) => card.classId === classId && card.rarity !== 'standard');
-  assert(classRewards.filter((card) => card.rarity === 'rare').length === 8, `${classId} does not have eight Rare cards.`);
-  assert(classRewards.filter((card) => card.rarity === 'legendary').length === 7, `${classId} does not have seven Legendary cards.`);
-  assert(classRewards.filter((card) => card.rarity === 'exotic').length === 4, `${classId} does not have four Exotic cards.`);
+  assert(classRewards.filter((card) => card.rarity === 'rare').length === 17, `${classId} does not have seventeen Rare cards.`);
+  assert(classRewards.filter((card) => card.rarity === 'legendary').length === 13, `${classId} does not have thirteen Legendary cards.`);
+  assert(classRewards.filter((card) => card.rarity === 'exotic').length === 7, `${classId} does not have seven Exotic cards.`);
 }
 const summary = summarizeState(afterEnemyTurn);
 assert(summary.player.handCards.every((card) => card.kind === 'unit' || card.kind === 'ability'), 'Text state omits card kinds.');
@@ -108,7 +119,7 @@ redrawState.player.hand = [
   { instanceId: 'burn-2', cardId: 'gravity-lance' },
 ];
 const redrawn = playCard(redrawState, 'redraw-card');
-assert(redrawn.player.hand.length === 5, 'Redraw card did not refill the hand to five cards.');
+assert(redrawn.player.hand.length === 7, 'Redraw card did not refill the hand to seven cards.');
 assert(!redrawn.player.hand.some((card) => card.instanceId === 'burn-1' || card.instanceId === 'burn-2'), 'Redraw card retained burned hand cards.');
 assert(redrawn.player.charge === 6, 'Redraw card did not spend its charge cost.');
 
@@ -138,6 +149,8 @@ console.log(
       exposedCoreHp: exposedResult.player.hp,
       retainedCards: retainedIds.size,
       refilledHandSize: afterEnemyTurn.player.hand.length,
+      secondPlayerCharge: secondPlayerRelief.enemy.charge,
+      starbloomHpAfterRegen: regenerated.player.hp,
       cardKinds: [...new Set(cards.map((card) => card.kind))],
       redrawnHandSize: redrawn.player.hand.length,
       replacementBoardSize: replaced.player.board.length,

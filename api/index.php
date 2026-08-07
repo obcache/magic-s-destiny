@@ -8,6 +8,7 @@ use AstralRift\Repository;
 
 require_once __DIR__ . '/src/AppException.php';
 require_once __DIR__ . '/src/GameData.php';
+require_once __DIR__ . '/src/GameRules.php';
 require_once __DIR__ . '/src/GoogleVerifier.php';
 require_once __DIR__ . '/src/Repository.php';
 
@@ -223,6 +224,9 @@ try {
         $body = requestBody();
         jsonResponse(['profile' => $repository->updateProfile(requireUser($repository, $configuration), $body['displayName'] ?? null)]);
     }
+    if ($method === 'PATCH' && $route === '/profile/settings') {
+        jsonResponse(['profile' => $repository->updateSettings(requireUser($repository, $configuration), requestBody())]);
+    }
     if ($method === 'PUT' && $route === '/profile/avatar') {
         $userId = requireUser($repository, $configuration);
         $body = file_get_contents('php://input');
@@ -246,7 +250,7 @@ try {
     if ($method === 'PUT' && preg_match('#^/decks/(starforged|broodmind|corsair)$#', $route, $matches)) {
         $body = requestBody();
         jsonResponse(['profile' => $repository->saveDeck(
-            requireUser($repository, $configuration), $matches[1], $body['name'] ?? null, $body['cardIds'] ?? null, $body['deckId'] ?? null,
+            requireUser($repository, $configuration), $matches[1], $body['name'] ?? null, $body['cardIds'] ?? null, $body['deckId'] ?? null, $body['modifierIds'] ?? null,
         )]);
     }
     if ($method === 'POST' && preg_match('#^/decks/(starforged|broodmind|corsair)/equip$#', $route, $matches)) {
@@ -257,6 +261,9 @@ try {
     }
     if ($method === 'POST' && $route === '/progression/matches') {
         jsonResponse($repository->recordMatch(requireUser($repository, $configuration), requestBody()), 201);
+    }
+    if ($method === 'GET' && $route === '/leaderboards') {
+        jsonResponse($repository->leaderboard((string) ($_GET['metric'] ?? 'xp'), (string) ($_GET['classId'] ?? 'global')));
     }
     if ($method === 'POST' && preg_match('#^/quests/([A-Za-z0-9_-]{1,80})/claim$#', $route, $matches)) {
         $body = requestBody();
@@ -270,6 +277,15 @@ try {
     }
     if ($method === 'DELETE' && preg_match('#^/matchmaking/([A-Za-z0-9_.-]{1,64})$#', $route, $matches)) {
         jsonResponse($repository->leaveQueue($matches[1]));
+    }
+    if ($method === 'GET' && preg_match('#^/matches/([0-9a-f-]{36})/players/([A-Za-z0-9_.-]{1,64})$#i', $route, $matches)) {
+        jsonResponse($repository->getMatch($matches[1], $matches[2]));
+    }
+    if ($method === 'POST' && preg_match('#^/matches/([0-9a-f-]{36})/players/([A-Za-z0-9_.-]{1,64})/actions$#i', $route, $matches)) {
+        jsonResponse($repository->applyMatchAction($matches[1], $matches[2], requestBody()));
+    }
+    if ($method === 'POST' && preg_match('#^/matches/([0-9a-f-]{36})/players/([A-Za-z0-9_.-]{1,64})/leave$#i', $route, $matches)) {
+        jsonResponse($repository->leaveMatch($matches[1], $matches[2]));
     }
     throw new AppException(404, 'API route not found.');
 } catch (AppException $error) {

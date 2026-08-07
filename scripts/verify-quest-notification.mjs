@@ -21,7 +21,7 @@ async function gameState() {
   return JSON.parse(await page.evaluate(() => window.render_game_to_text?.() ?? '{}'));
 }
 
-await page.goto(url, { waitUntil: 'domcontentloaded' });
+await page.goto(`${url}/?screen=launch`, { waitUntil: 'domcontentloaded' });
 await page.getByRole('button', { name: /Open guest account menu/i }).click();
 await page.getByRole('button', { name: 'Register' }).click();
 await page.getByLabel('Username').fill(username);
@@ -30,8 +30,8 @@ await page.getByLabel('Display name').fill('Quest Route Pilot');
 await page.getByLabel('Password').fill('quest-route-pass-42');
 await page.locator('.auth-form button[type="submit"]').click();
 await page.getByRole('heading', { name: /Cadet/i }).waitFor();
-await page.getByRole('button', { name: 'Close profile' }).click();
-await page.getByRole('button', { name: /Practice Skirmish/i }).click();
+await page.getByRole('button', { name: 'Back to game' }).click();
+await page.getByRole('button', { name: /Begin Battle/i }).click();
 await page.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 
 let snapshot = await gameState();

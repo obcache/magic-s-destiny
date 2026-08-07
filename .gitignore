@@ -10,3 +10,4 @@ api/config.local.php
 data/*.sqlite
 data/*.sqlite-shm
 data/*.sqlite-wal
+tools/project-mgmt/chat-handoffs/

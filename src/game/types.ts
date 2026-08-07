@@ -2,6 +2,7 @@ export type ClassId = 'starforged' | 'broodmind' | 'corsair';
 export type Side = 'player' | 'enemy';
 export type CardKind = 'unit' | 'ability';
 export type CardRarity = 'standard' | 'rare' | 'legendary' | 'exotic';
+export type ModifierKind = 'study' | 'gene-mod' | 'artifact';
 
 export interface PoolEntry {
   cardId: string;
@@ -36,6 +37,19 @@ export interface CardDefinition {
   effects: CardEffect[];
 }
 
+export interface ModifierDefinition {
+  id: string;
+  classId: ClassId;
+  kind: ModifierKind;
+  name: string;
+  rarity: Exclude<CardRarity, 'standard'>;
+  art: string;
+  role: string;
+  tags: string[];
+  text: string;
+  effects: ModifierEffect[];
+}
+
 export type CardEffect =
   | { type: 'damage'; amount: number; target: 'enemyCore' | 'enemyFront' | 'strongestEnemy' }
   | { type: 'shield'; amount: number; target: 'ownCore' | 'alliedBoard' }
@@ -48,6 +62,16 @@ export type CardEffect =
   | { type: 'redrawHand'; count?: number }
   | { type: 'summonShard'; name: string; attack: number; guard: number; art: string }
   | { type: 'vulnerable'; amount: number; turns: number };
+
+export type ModifierEffect =
+  | { type: 'startShield'; amount: number }
+  | { type: 'startCharge'; amount: number }
+  | { type: 'beginTurnShield'; amount: number }
+  | { type: 'beginTurnCharge'; amount: number }
+  | { type: 'beginTurnHeal'; amount: number }
+  | { type: 'unitDeployBuff'; attack: number; guard: number }
+  | { type: 'abilityShield'; amount: number }
+  | { type: 'rushUnitShield'; amount: number };
 
 export interface HandCard {
   instanceId: string;
@@ -80,6 +104,7 @@ export interface CombatantState {
   charge: number;
   maxCharge: number;
   deckCardIds: string[];
+  modifierIds: string[];
   hand: HandCard[];
   board: UnitInstance[];
   deckRefills: number;
@@ -98,4 +123,5 @@ export interface GameState {
   selectedAttackerId: string | null;
   winner: Side | null;
   log: string[];
+  secondTurnBonusApplied?: boolean;
 }

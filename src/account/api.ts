@@ -8,7 +8,9 @@ const configuredApiEntry = import.meta.env.VITE_API_URL?.trim();
 export function apiUrl(path: string): string {
   const entry = configuredApiEntry || `${import.meta.env.BASE_URL}api/index.php`;
   const url = new URL(entry, window.location.href);
-  url.searchParams.set('route', path.startsWith('/') ? path : `/${path}`);
+  const [routePath, routeQuery = ''] = path.split('?');
+  url.searchParams.set('route', routePath.startsWith('/') ? routePath : `/${routePath}`);
+  new URLSearchParams(routeQuery).forEach((value, key) => url.searchParams.set(key, value));
   return url.toString();
 }
 

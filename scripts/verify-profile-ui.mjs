@@ -103,6 +103,10 @@ let profile = {
   },
   rank: { tier: 'Cadet', points: 145, level: 3, nextTierAt: 250 },
   stats: { matchesPlayed: 7, wins: 4, losses: 3 },
+  skill: {
+    pve: { rating: 1039, matches: 7, wins: 4, losses: 3 },
+    pvp: { rating: 1000, matches: 0, wins: 0, losses: 0 },
+  },
   inventory: [
     { cardId: 'helios-paragon', quantity: 1, source: 'test', acquiredAt: now },
     { cardId: 'singularity-crown', quantity: 1, source: 'test', acquiredAt: now },
@@ -167,10 +171,33 @@ let profile = {
       rewardRankPoints: 30,
     },
   ],
+  settings: { helpMode: false, autoEndTurn: false, opponentPlaySpeed: 1 },
 };
 
 function profileResponse() {
   return JSON.stringify({ profile });
+}
+
+function leaderboardResponse(metric = 'xp', classId = 'global') {
+  return JSON.stringify({
+    metric,
+    classId,
+    rows: [
+      {
+        rank: 1,
+        displayName: profile.user.displayName,
+        scope: classId === 'global' ? 'global' : 'class',
+        classId,
+        rankPoints: profile.rank.points,
+        matchesPlayed: profile.stats.matchesPlayed,
+        wins: profile.stats.wins,
+        losses: profile.stats.losses,
+        pve: profile.skill.pve,
+        pvp: profile.skill.pvp,
+        updatedAt: now,
+      },
+    ],
+  });
 }
 
 async function installMockApi(page) {
@@ -183,6 +210,15 @@ async function installMockApi(page) {
     }
     if (apiRoute === '/auth/google/status') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false }) });
+      return;
+    }
+    if (apiRoute === '/leaderboards') {
+      const url = new URL(request.url());
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: leaderboardResponse(url.searchParams.get('metric') ?? 'xp', url.searchParams.get('classId') ?? 'global'),
+      });
       return;
     }
     if (apiRoute?.startsWith('/decks/') && apiRoute.endsWith('/equip')) {
@@ -219,6 +255,12 @@ async function installMockApi(page) {
       await route.fulfill({ status: 200, contentType: 'application/json', body: profileResponse() });
       return;
     }
+    if (apiRoute === '/profile/settings') {
+      const payload = JSON.parse(request.postData() ?? '{}');
+      profile.settings = { ...profile.settings, ...payload };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: profileResponse() });
+      return;
+    }
     if (apiRoute?.startsWith('/quests/') && apiRoute.endsWith('/claim')) {
       profile.quests = profile.quests.map((quest) => (quest.id === 'field-calibration' ? { ...quest, claimed: true } : quest));
       await route.fulfill({
@@ -252,6 +294,16 @@ await desktop.goto(launchUrl, { waitUntil: 'domcontentloaded' });
 await desktop.getByRole('button', { name: /Open profile for Profile Test Pilot/i }).click();
 await desktop.getByRole('button', { name: 'Back to game' }).waitFor();
 await desktop.screenshot({ path: path.join(outDir, 'desktop-overview.png') });
+
+await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'inventory' }).click();
+await desktop.getByRole('heading', { name: 'Inventory' }).waitFor();
+const profileContent = desktop.locator('.profile-content');
+await profileContent.getByRole('button', { name: 'All Vectors' }).click();
+await profileContent.getByText('6 bonus cards').waitFor();
+await profileContent.getByRole('button', { name: 'Nebula Broodmind', exact: true }).click();
+await profileContent.getByText('1 bonus cards').waitFor();
+await profileContent.getByRole('button', { name: 'All Vectors' }).click();
+await desktop.screenshot({ path: path.join(outDir, 'desktop-inventory.png') });
 
 await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'decks' }).click();
 await desktop.getByRole('heading', { name: 'Deck forge' }).waitFor();
@@ -294,9 +346,31 @@ const fieldCalibration = desktop.locator('.quest-row').filter({ hasText: 'Field 
 await fieldCalibration.getByRole('button', { name: 'Claim', exact: true }).click();
 await fieldCalibration.getByRole('button', { name: 'Claimed' }).waitFor();
 await desktop.screenshot({ path: path.join(outDir, 'desktop-quests.png') });
-await desktop.getByRole('button', { name: 'Back to game' }).click();
-await desktop.getByRole('button', { name: /Open profile for Profile Test Pilot/i }).waitFor();
+await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'leaderboards' }).click();
+await desktop.getByRole('heading', { name: 'Leaderboards' }).waitFor();
+await desktop.getByRole('button', { name: 'PvE Skill' }).click();
+await desktop.getByRole('cell', { name: '1039' }).waitFor();
+await desktop.screenshot({ path: path.join(outDir, 'desktop-leaderboards.png') });
+await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'settings' }).click();
+await desktop.getByRole('heading', { name: 'Settings' }).waitFor();
+await desktop.getByLabel('Help Mode').check();
+await desktop.getByText('Show the field guide by default during combat.').waitFor();
+await desktop.getByLabel('Opponent Play Speed').fill('1.5');
+await desktop.getByText('1.50x pacing for PvE card reveals and attacks.').waitFor();
+await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'inventory' }).click();
+await profileContent.getByRole('button', { name: /Start AI match as Nebula Broodmind/i }).click();
+await desktop.waitForFunction(() => JSON.parse(window.render_game_to_text?.() ?? '{}').phase === 'playing');
+await desktop.getByRole('heading', { name: 'Core engagement' }).waitFor();
 await desktop.close();
+
+const constrained = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+monitor(constrained, errors);
+await installMockApi(constrained);
+await constrained.goto(launchUrl, { waitUntil: 'domcontentloaded' });
+await constrained.getByRole('button', { name: /Open profile for Profile Test Pilot/i }).click();
+await constrained.getByRole('heading', { name: /Cadet \/ Level 3/i }).waitFor();
+await constrained.screenshot({ path: path.join(outDir, 'constrained-overview.png') });
+await constrained.close();
 
 const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
 monitor(mobile, errors);
@@ -305,8 +379,10 @@ await mobile.goto(launchUrl, { waitUntil: 'domcontentloaded' });
 await mobile.getByRole('button', { name: /Open profile for Profile Test Pilot/i }).click();
 await mobile.locator('.profile-sidebar nav button').filter({ hasText: 'decks' }).click();
 await mobile.getByRole('heading', { name: 'Deck forge' }).waitFor();
-await mobile.getByLabel('Inspect Singularity Crown').focus();
-await mobile.getByLabel('Inspecting Singularity Crown').getByText(/deal 10 breach/i).waitFor();
+const firstMobileDeckCard = mobile.locator('.deck-thumb-grid .deck-thumb').first();
+await firstMobileDeckCard.focus();
+const firstMobileDeckCardName = await firstMobileDeckCard.locator('strong').innerText();
+await mobile.getByLabel(`Inspecting ${firstMobileDeckCardName}`).waitFor();
 await mobile.screenshot({ path: path.join(outDir, 'mobile-decks.png'), fullPage: true });
 
 const mobileDialog = await mobile.locator('.profile-dialog').evaluate((element) => ({
@@ -330,6 +406,7 @@ console.log(
       savedDeckNames: profile.decks.starforged.customDecks.map((deck) => deck.name),
       bottomAlignment,
       inspectedRewardCards: ['Helios Paragon', 'Singularity Crown'],
+      inventoryFilterVerified: true,
       brokenRewardImages,
       mobileDialog,
     },

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "vp-track1",
+      "title": "Vector Parallax Track 1",
+      "audio": "tracks/vp-track1.mp3",
+      "index": "indexes/vp-track1.pindex.json",
+      "enabled": true
+    },
+    {
+      "id": "vp-before-it-passes",
+      "title": "Before It Passes",
+      "audio": "tracks/Before It Passes.mp3",
+      "index": "indexes/Before It Passes.pindex.json",
+      "enabled": true
+    },
+    {
+      "id": "vp-duct-taped-heart-3",
+      "title": "Duct Taped Heart 3",
+      "audio": "tracks/Duct Taped Heart_3.mp3",
+      "index": "indexes/Duct Taped Heart_3.pindex.json",
+      "enabled": true
+    },
+    {
+      "id": "vp-duct-taped-heart-9",
+      "title": "Duct Taped Heart 9",
+      "audio": "tracks/Duct Taped Heart_9.mp3",
+      "index": "indexes/Duct Taped Heart_9.pindex.json",
+      "enabled": true
+    },
+  ]
+}

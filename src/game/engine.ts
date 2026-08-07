@@ -1,7 +1,7 @@
-import { cardById, classById, defaultDeckForClass } from './catalog';
+import { cardById, classById, defaultDeckForClass, modifierById } from './catalog';
 import type { CardDefinition, ClassId, CombatantState, GameState, HandCard, Side, UnitInstance } from './types';
 
-const handSize = 5;
+const handSize = 7;
 const maxBoard = 5;
 const maxCharge = 8;
 const startingHp = 30;
@@ -31,19 +31,27 @@ export function drawClassHand(
   });
 }
 
-function createCombatant(side: Side, name: string, classId: ClassId, deckCardIds?: string[]): CombatantState {
+function activeModifiers(classId: ClassId, modifierIds?: string[]) {
+  return (modifierIds ?? []).map((modifierId) => modifierById[modifierId]).filter((modifier) => modifier?.classId === classId).slice(0, 3);
+}
+
+function createCombatant(side: Side, name: string, classId: ClassId, deckCardIds?: string[], initialHandSize = handSize, modifierIds?: string[]): CombatantState {
   const validDeck = deckCardIds?.filter((cardId) => cardById[cardId]?.classId === classId);
   const activeDeck = validDeck?.length ? validDeck : defaultDeckForClass(classId);
+  const modifiers = activeModifiers(classId, modifierIds);
+  const startShield = modifiers.flatMap((modifier) => modifier.effects).filter((effect) => effect.type === 'startShield').reduce((sum, effect) => sum + effect.amount, 0);
+  const startCharge = modifiers.flatMap((modifier) => modifier.effects).filter((effect) => effect.type === 'startCharge').reduce((sum, effect) => sum + effect.amount, 0);
   return {
     side,
     name,
     classId,
     hp: startingHp,
-    shield: 0,
-    charge: 2,
-    maxCharge: 2,
+    shield: startShield,
+    charge: Math.min(maxCharge, 2 + startCharge),
+    maxCharge: Math.min(maxCharge, 2 + startCharge),
     deckCardIds: activeDeck,
-    hand: drawClassHand(classId, activeDeck),
+    modifierIds: modifiers.map((modifier) => modifier.id),
+    hand: drawClassHand(classId, activeDeck, initialHandSize),
     board: [],
     deckRefills: 1,
     status: {
@@ -60,19 +68,23 @@ export function createGame(
   enemyName = 'Parallax Echo',
   playerDeckCardIds?: string[],
   enemyDeckCardIds?: string[],
+  playerInitialHandSize = handSize,
+  playerModifierIds?: string[],
+  enemyModifierIds?: string[],
 ): GameState {
   return {
     id: token('match'),
     turn: 'player',
     round: 1,
-    player: createCombatant('player', playerName, playerClassId, playerDeckCardIds),
-    enemy: createCombatant('enemy', enemyName, enemyClassId, enemyDeckCardIds),
+    player: createCombatant('player', playerName, playerClassId, playerDeckCardIds, playerInitialHandSize, playerModifierIds),
+    enemy: createCombatant('enemy', enemyName, enemyClassId, enemyDeckCardIds, handSize, enemyModifierIds),
     selectedAttackerId: null,
     winner: null,
+    secondTurnBonusApplied: false,
     log: [
       `${playerName} enters as ${classById[playerClassId].name}.`,
       `${enemyName} answers as ${classById[enemyClassId].name}.`,
-      'Rule shift: each turn refills open hand slots to five; unused cards remain in hand.',
+      'Rule shift: each turn refills open hand slots to seven; unused cards remain in hand.',
     ],
   };
 }
@@ -87,6 +99,10 @@ function foe(state: GameState, side: Side) {
 
 function addLog(state: GameState, entry: string) {
   state.log = [entry, ...state.log].slice(0, 9);
+}
+
+function modifierEffects(combatant: CombatantState) {
+  return combatant.modifierIds.flatMap((modifierId) => modifierById[modifierId]?.effects ?? []);
 }
 
 function makeUnit(card: CardDefinition): UnitInstance {
@@ -303,9 +319,26 @@ function playCardForSide(state: GameState, side: Side, instanceId: string, repla
     }
     newestUnit = makeUnit(card);
     current.board.push(newestUnit);
+    for (const effect of modifierEffects(current)) {
+      if (effect.type === 'unitDeployBuff') {
+        newestUnit.attack += effect.attack;
+        newestUnit.guard += effect.guard;
+        newestUnit.maxGuard += effect.guard;
+      }
+      if (effect.type === 'rushUnitShield' && newestUnit.rush) {
+        current.shield += effect.amount;
+        addLog(state, `${current.name}'s modifier converts velocity into ${effect.amount} shield.`);
+      }
+    }
     addLog(state, `${current.name} deploys ${card.name}.`);
   } else {
     addLog(state, `${current.name} triggers ${card.name}.`);
+    for (const effect of modifierEffects(current)) {
+      if (effect.type === 'abilityShield') {
+        current.shield += effect.amount;
+        addLog(state, `${current.name}'s modifier adds ${effect.amount} shield.`);
+      }
+    }
   }
 
   applyEffects(state, side, card, newestUnit);
@@ -347,6 +380,26 @@ function beginTurn(state: GameState, side: Side) {
   const current = actor(state, side);
   current.maxCharge = Math.min(maxCharge, current.maxCharge + 1);
   current.charge = current.maxCharge;
+  for (const effect of modifierEffects(current)) {
+    if (effect.type === 'beginTurnShield') {
+      current.shield += effect.amount;
+      addLog(state, `${current.name}'s modifier adds ${effect.amount} shield.`);
+    }
+    if (effect.type === 'beginTurnCharge') {
+      current.charge = Math.min(maxCharge, current.charge + effect.amount);
+      addLog(state, `${current.name}'s modifier restores ${effect.amount} charge this turn.`);
+    }
+    if (effect.type === 'beginTurnHeal' && current.hp < startingHp) {
+      const before = current.hp;
+      current.hp = Math.min(startingHp, current.hp + effect.amount);
+      addLog(state, `${current.name}'s modifier regenerates ${current.hp - before} core health.`);
+    }
+  }
+  if (side === 'enemy' && state.round === 1 && !state.secondTurnBonusApplied) {
+    current.charge += 2;
+    state.secondTurnBonusApplied = true;
+    addLog(state, `${current.name} receives +2 charge for taking the second vector.`);
+  }
   const openSlots = Math.max(0, handSize - current.hand.length);
   if (openSlots > 0) {
     current.hand = [...current.hand, ...drawClassHand(current.classId, current.deckCardIds, openSlots)];
@@ -528,6 +581,7 @@ function summarizeCombatant(combatant: CombatantState) {
     charge: combatant.charge,
     maxCharge: combatant.maxCharge,
     deckSize: combatant.deckCardIds.length,
+    modifiers: combatant.modifierIds,
     deckRefills: combatant.deckRefills,
     vulnerable: combatant.status,
     hand: combatant.hand.map((handCard) => cardById[handCard.cardId].name),
