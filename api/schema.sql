@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_mime VARCHAR(32) NULL,
   avatar_data MEDIUMBLOB NULL,
   avatar_updated_at VARCHAR(32) NULL,
+  last_class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL,
   created_at VARCHAR(32) NOT NULL,
   updated_at VARCHAR(32) NOT NULL,
   UNIQUE KEY users_username_unique (username),
@@ -159,6 +160,7 @@ CREATE TABLE IF NOT EXISTS quests (
   description VARCHAR(255) NOT NULL,
   metric VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   goal INT UNSIGNED NOT NULL,
+  sort_order INT UNSIGNED NOT NULL DEFAULT 0,
   reward_rank_points INT UNSIGNED NOT NULL,
   difficulty VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   reward_config_json JSON NOT NULL

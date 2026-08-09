@@ -193,7 +193,7 @@ function AuthWorkspace({ account, guestAvatar }: { account: AccountController; g
           Password
           <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={10} required />
         </label>
-        {account.status === 'unavailable' ? <p className="form-error">Account server is unavailable. Guest play still works.</p> : null}
+        {account.status === 'unavailable' ? <p className="form-error">Account server is unavailable. Guest play still works. If this persists, clear this site&apos;s cookies and try again.</p> : null}
         {account.error ? <p className="form-error">{account.error}</p> : null}
         <button className="primary-action" type="submit" disabled={Boolean(account.busy)}>
           {account.busy ? 'Transmitting...' : mode === 'login' ? 'Sign in' : 'Create account'}
@@ -601,6 +601,8 @@ function InventoryPanel({
                 className={`inventory-card ${card?.rarity ?? modifier!.rarity} ${modifier ? 'modifier-item' : ''} ${focusItemId === item.cardId ? 'focused-drop' : ''}`}
                 data-inventory-item={item.cardId}
               >
+                <b className="item-count-badge">x{item.quantity}</b>
+                {card ? <b className="card-charge-badge" aria-label={`${card.cost} charge`}>{card.cost}</b> : null}
                 <img src={(card ?? modifier)!.art} alt="" />
                 <div>
                   <small>{classById[(card ?? modifier)!.classId].name}</small>
@@ -611,7 +613,6 @@ function InventoryPanel({
                     {(card ?? modifier)!.role}
                   </span>
                 </div>
-                <b>x{item.quantity}</b>
               </article>
             );
             if (modifier) return <div key={item.cardId}>{content}</div>;
@@ -888,7 +889,7 @@ function DeckPanel({
                     aria-label={`${selectedAvailableCardId ? 'Replace' : 'Inspect'} deck slot ${index + 1} ${card.name}`}
                   >
                     <img src={card.art} alt="" />
-                    <span>{index + 1}</span>
+                    <span className="card-charge-badge" aria-label={`${card.cost} charge`}>{card.cost}</span>
                     <strong>{card.name}</strong>
                   </button>
                 );
@@ -923,6 +924,7 @@ function DeckPanel({
                   >
                     <img src={card.art} alt="" />
                     <span className="available-count">{remaining}/{available}</span>
+                    <span className="card-charge-badge" aria-label={`${card.cost} charge`}>{card.cost}</span>
                     <strong>{card.name}</strong>
                     <small>
                       <b className={`type-label ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</b>

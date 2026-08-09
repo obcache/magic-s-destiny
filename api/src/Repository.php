@@ -21,8 +21,22 @@ final class Repository
         private readonly string $apiScript,
     ) {
         $this->gameRules = new GameRules($gameData);
+        try {
+            $this->migrateAccountStorage();
+        } catch (Throwable $error) {
+            error_log('Astral Rift account schema migration warning: ' . $error->getMessage());
+        }
+        try {
+            $this->migrateAuthStorage();
+        } catch (Throwable $error) {
+            error_log('Astral Rift auth schema migration warning: ' . $error->getMessage());
+        }
         $this->migrateDeckStorage();
-        $this->seedQuests();
+        try {
+            $this->seedQuests();
+        } catch (Throwable $error) {
+            error_log('Astral Rift quest seed migration warning: ' . $error->getMessage());
+        }
     }
 
     public function schemaVersion(): string
@@ -247,7 +261,7 @@ final class Repository
             'source' => $row['source'],
             'acquiredAt' => $row['acquired_at'],
         ], $inventoryRows);
-        $questRows = $this->fetchAll('SELECT * FROM quests ORDER BY goal, name');
+        $questRows = $this->fetchAll('SELECT * FROM quests ORDER BY sort_order, goal, name');
         $stateRows = $this->fetchAll('SELECT * FROM user_class_quests WHERE user_id = ?', [$userId]);
         $states = [];
         foreach ($stateRows as $row) {
@@ -291,6 +305,7 @@ final class Repository
                 'displayName' => $user['display_name'], 'role' => $user['role'], 'status' => $user['status'],
                 'avatarUrl' => $user['avatar_mime'] ? $this->avatarUrl((string) $user['id'], (string) ($user['avatar_updated_at'] ?? '')) : null,
                 'authProviders' => $providers, 'createdAt' => $user['created_at'],
+                'lastClassId' => in_array($user['last_class_id'] ?? null, GameData::CLASS_IDS, true) ? $user['last_class_id'] : null,
             ],
             'rank' => $this->rankFromPoints((int) ($progress['rank_points'] ?? 0)),
             'stats' => [
@@ -321,6 +336,16 @@ final class Repository
         }
         $displayName = $this->normalizeDisplayName($displayNameValue, (string) $current['username']);
         $this->execute('UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?', [$displayName, self::nowIso(), $userId]);
+        return $this->buildProfile($userId);
+    }
+
+    public function updateLastClass(string $userId, mixed $classValue): array
+    {
+        $classId = is_string($classValue) && in_array($classValue, GameData::CLASS_IDS, true) ? $classValue : null;
+        if (!$classId) {
+            throw new AppException(400, 'Unknown class.');
+        }
+        $this->execute('UPDATE users SET last_class_id = ?, updated_at = ? WHERE id = ?', [$classId, self::nowIso(), $userId]);
         return $this->buildProfile($userId);
     }
 
@@ -474,7 +499,9 @@ final class Repository
         $rounds = max(1, min(99, (int) ($input['rounds'] ?? 1)));
         $won = ($input['won'] ?? false) === true;
         $mode = ($input['mode'] ?? 'pve') === 'pvp' ? 'pvp' : 'pve';
-        $result = $this->transaction(function () use ($userId, $matchId, $classId, $rounds, $won, $mode): array {
+        $finalCoreHp = max(0, min(30, (int) ($input['finalCoreHp'] ?? 0)));
+        $finalShield = max(0, min(999, (int) ($input['finalShield'] ?? 0)));
+        $result = $this->transaction(function () use ($userId, $matchId, $classId, $rounds, $won, $mode, $finalCoreHp, $finalShield): array {
             $existing = $this->fetchOne(
                 'SELECT reward_card_id, reward_quantity, rank_points FROM match_rewards WHERE user_id = ? AND match_id = ? FOR UPDATE',
                 [$userId, $matchId],
@@ -508,17 +535,33 @@ final class Repository
             $this->addInventory($userId, $drop['cardId'], $drop['quantity'], "match-drop:{$classId}:{$drop['rarity']}");
             $completedQuestIds = [];
             $previousQuestWasComplete = true;
-            foreach ($this->fetchAll('SELECT id, metric, goal FROM quests ORDER BY goal, name') as $quest) {
+            foreach ($this->fetchAll('SELECT id, metric, goal FROM quests ORDER BY sort_order, goal, name') as $quest) {
                 if (!$previousQuestWasComplete) {
                     continue;
                 }
-                $increment = $quest['metric'] === 'matches' ? 1 : ($quest['metric'] === 'wins' && $won ? 1 : 0);
+                $isStreak = $quest['metric'] === 'win_streak';
+                $increment = match ($quest['metric']) {
+                    'matches' => 1,
+                    'wins' => $won ? 1 : 0,
+                    'perfect_core_wins' => $won && $finalCoreHp >= 30 ? 1 : 0,
+                    'shield_50_wins' => $won && $finalShield >= 50 ? 1 : 0,
+                    'win_streak' => $won ? 1 : 0,
+                    default => 0,
+                };
                 $state = $this->fetchOne(
                     'SELECT progress, claimed FROM user_class_quests WHERE user_id = ? AND quest_id = ? AND class_id = ? FOR UPDATE',
                     [$userId, $quest['id'], $classId],
                 );
                 $previous = (int) ($state['progress'] ?? 0);
                 $previousQuestWasComplete = $previous >= (int) $quest['goal'];
+                if ($isStreak && !$won && $previous < (int) $quest['goal']) {
+                    $this->execute(
+                        'INSERT INTO user_class_quests (user_id, quest_id, class_id, progress, claimed, updated_at) '
+                        . 'VALUES (?, ?, ?, 0, 0, ?) ON DUPLICATE KEY UPDATE progress = VALUES(progress), updated_at = VALUES(updated_at)',
+                        [$userId, $quest['id'], $classId, $timestamp],
+                    );
+                    continue;
+                }
                 if ($increment === 0) {
                     continue;
                 }
@@ -540,6 +583,7 @@ final class Repository
 
     public function leaderboard(string $metricValue, string $classValue): array
     {
+        $this->migrateLeaderboardStorage();
         $metric = in_array($metricValue, ['xp', 'pve', 'pvp'], true) ? $metricValue : 'xp';
         $classId = in_array($classValue, GameData::CLASS_IDS, true) ? $classValue : 'global';
         $scope = $classId === 'global' ? 'global' : 'class';
@@ -957,15 +1001,16 @@ final class Repository
 
     private function seedQuests(): void
     {
-        foreach (GameData::QUESTS as $quest) {
+        $this->migrateQuestStorage();
+        foreach (GameData::QUESTS as $index => $quest) {
             $this->execute(
-                'INSERT INTO quests (id, name, description, metric, goal, reward_rank_points, difficulty, reward_config_json) '
-                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), '
-                . 'description = VALUES(description), metric = VALUES(metric), goal = VALUES(goal), '
+                'INSERT INTO quests (id, name, description, metric, goal, sort_order, reward_rank_points, difficulty, reward_config_json) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), '
+                . 'description = VALUES(description), metric = VALUES(metric), goal = VALUES(goal), sort_order = VALUES(sort_order), '
                 . 'reward_rank_points = VALUES(reward_rank_points), difficulty = VALUES(difficulty), '
                 . 'reward_config_json = VALUES(reward_config_json)',
                 [$quest['id'], $quest['name'], $quest['description'], $quest['metric'], $quest['goal'],
-                    $quest['rewardRankPoints'], $quest['difficulty'], self::encodeJson($quest['rewardsByClass'])],
+                    $index + 1, $quest['rewardRankPoints'], $quest['difficulty'], self::encodeJson($quest['rewardsByClass'])],
             );
         }
         $ids = array_column(GameData::QUESTS, 'id');
@@ -973,9 +1018,111 @@ final class Repository
         $this->execute("DELETE FROM quests WHERE id NOT IN ({$placeholders})", $ids);
     }
 
+    private function migrateQuestStorage(): void
+    {
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS quests ('
+            . 'id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'name VARCHAR(80) NOT NULL, description VARCHAR(255) NOT NULL, '
+            . "metric VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'matches', "
+            . 'goal INT UNSIGNED NOT NULL DEFAULT 1, sort_order INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'reward_rank_points INT UNSIGNED NOT NULL DEFAULT 0, '
+            . "difficulty VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'easy', "
+            . 'reward_config_json JSON NOT NULL'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $questColumns = [
+            'metric' => "VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'matches' AFTER description",
+            'goal' => 'INT UNSIGNED NOT NULL DEFAULT 1 AFTER metric',
+            'sort_order' => 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER goal',
+            'reward_rank_points' => 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER sort_order',
+            'difficulty' => "VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'easy' AFTER reward_rank_points",
+            'reward_config_json' => "JSON NULL AFTER difficulty",
+        ];
+        foreach ($questColumns as $column => $definition) {
+            if (!$this->columnExists('quests', $column)) {
+                $this->execute("ALTER TABLE quests ADD {$column} {$definition}");
+            }
+        }
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS user_class_quests ('
+            . "{$userIdColumn} NOT NULL, "
+            . 'quest_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'progress INT UNSIGNED NOT NULL DEFAULT 0, claimed TINYINT(1) NOT NULL DEFAULT 0, updated_at VARCHAR(32) NOT NULL, '
+            . 'PRIMARY KEY (user_id, quest_id, class_id), '
+            . 'CONSTRAINT user_class_quests_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, '
+            . 'CONSTRAINT user_class_quests_quest_fk FOREIGN KEY (quest_id) REFERENCES quests(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->repairUserReference('user_class_quests', 'user_class_quests_user_fk');
+        $questStateColumns = [
+            'progress' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'claimed' => 'TINYINT(1) NOT NULL DEFAULT 0',
+            'updated_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+        ];
+        foreach ($questStateColumns as $column => $definition) {
+            if (!$this->columnExists('user_class_quests', $column)) {
+                $this->execute("ALTER TABLE user_class_quests ADD {$column} {$definition}");
+            }
+        }
+    }
+
     private function migrateDeckStorage(): void
     {
         try {
+            $userIdColumn = $this->userIdColumnDefinition('user_id');
+            $this->execute(
+                'CREATE TABLE IF NOT EXISTS inventory ('
+                . "{$userIdColumn} NOT NULL, "
+                . 'card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+                . 'quantity INT UNSIGNED NOT NULL DEFAULT 0, source VARCHAR(160) NOT NULL, acquired_at VARCHAR(32) NOT NULL, '
+                . 'PRIMARY KEY (user_id, card_id), '
+                . 'CONSTRAINT inventory_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+                . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+            );
+            $this->repairUserReference('inventory', 'inventory_user_fk');
+            $inventoryColumns = [
+                'card_id' => 'VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+                'quantity' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'source' => "VARCHAR(160) NOT NULL DEFAULT 'unknown'",
+                'acquired_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+            ];
+            foreach ($inventoryColumns as $column => $definition) {
+                if (!$this->columnExists('inventory', $column)) {
+                    $this->execute("ALTER TABLE inventory ADD {$column} {$definition}");
+                }
+            }
+
+            $this->execute(
+                'CREATE TABLE IF NOT EXISTS decks ('
+                . 'id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+                . "{$userIdColumn} NOT NULL, "
+                . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+                . 'name VARCHAR(32) NOT NULL, card_ids_json JSON NOT NULL, modifier_ids_json JSON NULL, '
+                . 'is_equipped TINYINT(1) NOT NULL DEFAULT 0, created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NOT NULL, '
+                . 'UNIQUE KEY decks_user_class_name_unique (user_id, class_id, name), KEY decks_user_class_idx (user_id, class_id), '
+                . 'CONSTRAINT decks_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+                . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+            );
+            $this->repairUserReference('decks', 'decks_user_fk');
+            $deckColumns = [
+                'class_id' => 'VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+                'name' => "VARCHAR(32) NOT NULL DEFAULT 'Custom Loadout'",
+                'card_ids_json' => 'JSON NULL',
+                'modifier_ids_json' => 'JSON NULL',
+                'is_equipped' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'created_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+                'updated_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+            ];
+            foreach ($deckColumns as $column => $definition) {
+                if (!$this->columnExists('decks', $column)) {
+                    $this->execute("ALTER TABLE decks ADD {$column} {$definition}");
+                }
+            }
+            $this->execute("UPDATE decks SET card_ids_json = JSON_ARRAY() WHERE card_ids_json IS NULL");
+            $this->execute("UPDATE decks SET created_at = updated_at WHERE created_at = '' AND updated_at <> ''");
             if ($this->indexExists('decks', 'decks_user_class_unique')) {
                 $this->execute('ALTER TABLE decks DROP INDEX decks_user_class_unique');
             }
@@ -987,6 +1134,23 @@ final class Repository
             }
             if (!$this->columnExists('decks', 'modifier_ids_json')) {
                 $this->execute('ALTER TABLE decks ADD modifier_ids_json JSON NULL AFTER card_ids_json');
+            }
+
+            $this->execute(
+                'CREATE TABLE IF NOT EXISTS match_rewards ('
+                . 'id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+                . "{$userIdColumn} NOT NULL, "
+                . 'match_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+                . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, won TINYINT(1) NOT NULL, '
+                . 'rounds TINYINT UNSIGNED NOT NULL, reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+                . 'reward_quantity INT UNSIGNED NOT NULL, rank_points INT UNSIGNED NOT NULL, created_at VARCHAR(32) NOT NULL, '
+                . 'UNIQUE KEY match_rewards_user_match_unique (user_id, match_id), '
+                . 'CONSTRAINT match_rewards_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+                . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+            );
+            $this->repairUserReference('match_rewards', 'match_rewards_user_fk');
+            if (!$this->indexExists('match_rewards', 'match_rewards_user_match_unique')) {
+                $this->execute('ALTER TABLE match_rewards ADD UNIQUE KEY match_rewards_user_match_unique (user_id, match_id)');
             }
         } catch (Throwable $error) {
             // Schema import errors are surfaced by the route that needed the table. This keeps health checks readable on partial installs.
@@ -1019,25 +1183,234 @@ final class Repository
 
     private function indexExists(string $table, string $index): bool
     {
-        return $this->fetchOne("SHOW INDEX FROM {$table} WHERE Key_name = ?", [$index]) !== null;
+        return $this->fetchOne(
+            'SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1',
+            [$table, $index],
+        ) !== null;
     }
 
     private function columnExists(string $table, string $column): bool
     {
-        return $this->fetchOne("SHOW COLUMNS FROM {$table} LIKE ?", [$column]) !== null;
+        return $this->fetchOne(
+            'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1',
+            [$table, $column],
+        ) !== null;
+    }
+
+    private function foreignKeyForColumnExists(string $table, string $column): bool
+    {
+        return $this->fetchOne(
+            'SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL LIMIT 1',
+            [$table, $column],
+        ) !== null;
+    }
+
+    private function dropForeignKeysForColumn(string $table, string $column): void
+    {
+        $rows = $this->fetchAll(
+            'SELECT DISTINCT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL',
+            [$table, $column],
+        );
+        foreach ($rows as $row) {
+            $constraint = (string) ($row['CONSTRAINT_NAME'] ?? '');
+            if ($constraint !== '') {
+                $this->execute("ALTER TABLE {$table} DROP FOREIGN KEY {$constraint}");
+            }
+        }
+    }
+
+    private function columnMatchesUserId(string $table, string $column): bool
+    {
+        $user = $this->fetchOne(
+            'SELECT COLUMN_TYPE AS Type, COLLATION_NAME AS Collation FROM information_schema.COLUMNS '
+            . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'id' LIMIT 1",
+        );
+        $target = $this->fetchOne(
+            'SELECT COLUMN_TYPE AS Type, COLLATION_NAME AS Collation FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1',
+            [$table, $column],
+        );
+        return $user !== null && $target !== null
+            && strtolower((string) ($user['Type'] ?? '')) === strtolower((string) ($target['Type'] ?? ''))
+            && strtolower((string) ($user['Collation'] ?? '')) === strtolower((string) ($target['Collation'] ?? ''));
+    }
+
+    private function userIdColumnDefinition(string $name): string
+    {
+        $row = $this->fetchOne(
+            'SELECT COLUMN_TYPE AS Type, COLLATION_NAME AS Collation FROM information_schema.COLUMNS '
+            . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'id' LIMIT 1",
+        );
+        $type = (string) ($row['Type'] ?? 'char(36)');
+        $collation = $row['Collation'] ?? null;
+        if (is_string($collation) && $collation !== '') {
+            $charset = str_contains(strtolower($collation), 'ascii') ? 'ascii' : 'utf8mb4';
+            return "{$name} {$type} CHARACTER SET {$charset} COLLATE {$collation}";
+        }
+        return "{$name} {$type}";
+    }
+
+    private function repairUserReference(string $table, string $constraint): void
+    {
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
+        if (!$this->columnMatchesUserId($table, 'user_id')) {
+            $this->dropForeignKeysForColumn($table, 'user_id');
+            $this->execute("ALTER TABLE {$table} MODIFY {$userIdColumn} NOT NULL");
+        }
+        $this->execute("DELETE {$table} FROM {$table} LEFT JOIN users ON users.id = {$table}.user_id WHERE users.id IS NULL");
+        if (!$this->foreignKeyForColumnExists($table, 'user_id')) {
+            $this->execute("ALTER TABLE {$table} ADD CONSTRAINT {$constraint} FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE");
+        }
+    }
+
+    private function migrateAccountStorage(): void
+    {
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS users ('
+            . 'id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'username VARCHAR(24) NOT NULL, email VARCHAR(254) NOT NULL, display_name VARCHAR(32) NOT NULL, '
+            . 'password_hash VARCHAR(255) NOT NULL, password_enabled TINYINT(1) NOT NULL DEFAULT 1, '
+            . "role VARCHAR(24) NOT NULL DEFAULT 'player', status VARCHAR(24) NOT NULL DEFAULT 'active', "
+            . 'avatar_mime VARCHAR(32) NULL, avatar_data MEDIUMBLOB NULL, avatar_updated_at VARCHAR(32) NULL, '
+            . 'last_class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL, '
+            . 'created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NOT NULL, '
+            . 'UNIQUE KEY users_username_unique (username), UNIQUE KEY users_email_unique (email)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $userColumns = [
+            'password_enabled' => 'TINYINT(1) NOT NULL DEFAULT 1 AFTER password_hash',
+            'role' => "VARCHAR(24) NOT NULL DEFAULT 'player' AFTER password_enabled",
+            'status' => "VARCHAR(24) NOT NULL DEFAULT 'active' AFTER role",
+            'avatar_mime' => 'VARCHAR(32) NULL AFTER status',
+            'avatar_data' => 'MEDIUMBLOB NULL AFTER avatar_mime',
+            'avatar_updated_at' => 'VARCHAR(32) NULL AFTER avatar_data',
+            'last_class_id' => 'VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER avatar_updated_at',
+            'created_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+            'updated_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+        ];
+        foreach ($userColumns as $column => $definition) {
+            if (!$this->columnExists('users', $column)) {
+                $this->execute("ALTER TABLE users ADD {$column} {$definition}");
+            }
+        }
+
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS user_progress ('
+            . "{$userIdColumn} PRIMARY KEY, "
+            . 'rank_points INT UNSIGNED NOT NULL DEFAULT 0, matches_played INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'wins INT UNSIGNED NOT NULL DEFAULT 0, losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pve_matches INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pve_wins INT UNSIGNED NOT NULL DEFAULT 0, pve_losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pvp_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pvp_matches INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'pvp_wins INT UNSIGNED NOT NULL DEFAULT 0, pvp_losses INT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'CONSTRAINT user_progress_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->repairUserReference('user_progress', 'user_progress_user_fk');
+        $progressColumns = [
+            'rank_points' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'matches_played' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'wins' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'losses' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pve_mmr' => 'INT UNSIGNED NOT NULL DEFAULT 1000',
+            'pve_matches' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pve_wins' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pve_losses' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pvp_mmr' => 'INT UNSIGNED NOT NULL DEFAULT 1000',
+            'pvp_matches' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pvp_wins' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'pvp_losses' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+        ];
+        foreach ($progressColumns as $column => $definition) {
+            if (!$this->columnExists('user_progress', $column)) {
+                $this->execute("ALTER TABLE user_progress ADD {$column} {$definition}");
+            }
+        }
+        $this->execute(
+            'INSERT INTO user_progress (user_id) SELECT id FROM users ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
+        );
+    }
+
+    private function migrateAuthStorage(): void
+    {
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS sessions ('
+            . 'token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . "{$userIdColumn} NOT NULL, "
+            . 'expires_at BIGINT UNSIGNED NOT NULL, created_at VARCHAR(32) NOT NULL, '
+            . 'KEY sessions_user_id_idx (user_id), KEY sessions_expires_at_idx (expires_at), '
+            . 'CONSTRAINT sessions_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        if (!$this->columnMatchesUserId('sessions', 'user_id')) {
+            $this->dropForeignKeysForColumn('sessions', 'user_id');
+            $this->execute("ALTER TABLE sessions MODIFY {$userIdColumn} NOT NULL");
+        }
+        $this->execute('DELETE sessions FROM sessions LEFT JOIN users ON users.id = sessions.user_id WHERE users.id IS NULL');
+        if (!$this->indexExists('sessions', 'sessions_user_id_idx')) {
+            $this->execute('ALTER TABLE sessions ADD KEY sessions_user_id_idx (user_id)');
+        }
+        if (!$this->indexExists('sessions', 'sessions_expires_at_idx')) {
+            $this->execute('ALTER TABLE sessions ADD KEY sessions_expires_at_idx (expires_at)');
+        }
+        if (!$this->foreignKeyForColumnExists('sessions', 'user_id')) {
+            $this->execute('ALTER TABLE sessions ADD CONSTRAINT sessions_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE');
+        }
+
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS oauth_accounts ('
+            . 'provider VARCHAR(32) NOT NULL, provider_subject VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . "{$userIdColumn} NOT NULL, provider_email VARCHAR(254) NOT NULL, created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NOT NULL, "
+            . 'PRIMARY KEY (provider, provider_subject), UNIQUE KEY oauth_user_provider_unique (user_id, provider), '
+            . 'CONSTRAINT oauth_accounts_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        if (!$this->columnMatchesUserId('oauth_accounts', 'user_id')) {
+            $this->dropForeignKeysForColumn('oauth_accounts', 'user_id');
+            $this->execute("ALTER TABLE oauth_accounts MODIFY {$userIdColumn} NOT NULL");
+        }
+        $this->execute('DELETE oauth_accounts FROM oauth_accounts LEFT JOIN users ON users.id = oauth_accounts.user_id WHERE users.id IS NULL');
+        if (!$this->indexExists('oauth_accounts', 'oauth_user_provider_unique')) {
+            $this->execute('ALTER TABLE oauth_accounts ADD UNIQUE KEY oauth_user_provider_unique (user_id, provider)');
+        }
+        if (!$this->foreignKeyForColumnExists('oauth_accounts', 'user_id')) {
+            $this->execute('ALTER TABLE oauth_accounts ADD CONSTRAINT oauth_accounts_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE');
+        }
+
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS oauth_nonces ('
+            . 'nonce_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, expires_at BIGINT UNSIGNED NOT NULL, '
+            . 'created_at VARCHAR(32) NOT NULL, KEY oauth_nonces_expires_idx (expires_at)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS auth_rate_limits ('
+            . 'ip_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'attempt_count SMALLINT UNSIGNED NOT NULL, window_started_at BIGINT UNSIGNED NOT NULL'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
     }
 
     private function migrateUserSettings(): void
     {
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
         $this->execute(
             'CREATE TABLE IF NOT EXISTS user_settings ('
-            . 'user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . "{$userIdColumn} PRIMARY KEY, "
             . 'help_mode TINYINT(1) NOT NULL DEFAULT 0, auto_end_turn TINYINT(1) NOT NULL DEFAULT 0, '
             . 'opponent_play_speed DECIMAL(4,2) NOT NULL DEFAULT 1.00, '
             . 'updated_at VARCHAR(32) NOT NULL, '
             . 'CONSTRAINT user_settings_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
             . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         );
+        $this->repairUserReference('user_settings', 'user_settings_user_fk');
+        if (!$this->columnExists('users', 'last_class_id')) {
+            $this->execute('ALTER TABLE users ADD last_class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER avatar_updated_at');
+        }
         if (!$this->columnExists('user_settings', 'help_mode')) {
             $this->execute('ALTER TABLE user_settings ADD help_mode TINYINT(1) NOT NULL DEFAULT 0');
         }
@@ -1059,6 +1432,28 @@ final class Repository
 
     private function migrateMatchStateStorage(): void
     {
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS matchmaking_queue ('
+            . 'player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'player_name VARCHAR(32) NOT NULL, class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'joined_at VARCHAR(32) NOT NULL, joined_at_ms BIGINT UNSIGNED NOT NULL, '
+            . 'KEY matchmaking_queue_joined_idx (joined_at_ms)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS matchmaking_matches ('
+            . 'match_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'players_json JSON NOT NULL, state_json JSON NULL, '
+            . "status VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'reserved', "
+            . 'current_player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL, '
+            . 'winner_player_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL, '
+            . 'ended_reason VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL, '
+            . 'turn_deadline_ms BIGINT UNSIGNED NULL, last_seen_json JSON NULL, '
+            . 'action_count INT UNSIGNED NOT NULL DEFAULT 0, created_at VARCHAR(32) NOT NULL, '
+            . "updated_at VARCHAR(32) NOT NULL DEFAULT '', created_at_ms BIGINT UNSIGNED NOT NULL, "
+            . 'KEY matchmaking_matches_created_idx (created_at_ms)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
         if (!$this->columnExists('matchmaking_matches', 'state_json')) {
             $this->execute('ALTER TABLE matchmaking_matches ADD state_json JSON NULL AFTER players_json');
         }
@@ -1103,6 +1498,10 @@ final class Repository
 
     private function migrateLeaderboardStorage(): void
     {
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
+        if (!$this->columnExists('users', 'last_class_id')) {
+            $this->execute('ALTER TABLE users ADD last_class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER avatar_updated_at');
+        }
         $skillColumns = [
             'pve_mmr' => 'INT UNSIGNED NOT NULL DEFAULT 1000',
             'pve_matches' => 'INT UNSIGNED NOT NULL DEFAULT 0',
@@ -1122,7 +1521,7 @@ final class Repository
         $this->execute('UPDATE user_progress SET pvp_mmr = LEAST(3000, 1000 + FLOOR(rank_points / 5)) WHERE pvp_matches = 0');
         $this->execute(
             'CREATE TABLE IF NOT EXISTS user_class_progress ('
-            . 'user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . "{$userIdColumn} NOT NULL, "
             . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
             . 'rank_points INT UNSIGNED NOT NULL DEFAULT 0, matches_played INT UNSIGNED NOT NULL DEFAULT 0, '
             . 'wins INT UNSIGNED NOT NULL DEFAULT 0, losses INT UNSIGNED NOT NULL DEFAULT 0, '
@@ -1153,7 +1552,7 @@ final class Repository
             'CREATE TABLE IF NOT EXISTS leaderboard_entries ('
             . 'scope VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
             . "class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'global', "
-            . 'user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, display_name VARCHAR(32) NOT NULL, '
+            . "{$userIdColumn} NOT NULL, display_name VARCHAR(32) NOT NULL, "
             . 'rank_points INT UNSIGNED NOT NULL DEFAULT 0, matches_played INT UNSIGNED NOT NULL DEFAULT 0, '
             . 'wins INT UNSIGNED NOT NULL DEFAULT 0, losses INT UNSIGNED NOT NULL DEFAULT 0, '
             . 'pve_mmr INT UNSIGNED NOT NULL DEFAULT 1000, pve_matches INT UNSIGNED NOT NULL DEFAULT 0, '

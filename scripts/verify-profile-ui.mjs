@@ -100,6 +100,7 @@ let profile = {
     avatarUrl: null,
     authProviders: ['password'],
     createdAt: now,
+    lastClassId: 'starforged',
   },
   rank: { tier: 'Cadet', points: 145, level: 3, nextTierAt: 250 },
   stats: { matchesPlayed: 7, wins: 4, losses: 3 },
@@ -261,6 +262,12 @@ async function installMockApi(page) {
       await route.fulfill({ status: 200, contentType: 'application/json', body: profileResponse() });
       return;
     }
+    if (apiRoute === '/profile/last-class') {
+      const payload = JSON.parse(request.postData() ?? '{}');
+      profile.user.lastClassId = payload.classId ?? profile.user.lastClassId;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: profileResponse() });
+      return;
+    }
     if (apiRoute?.startsWith('/quests/') && apiRoute.endsWith('/claim')) {
       profile.quests = profile.quests.map((quest) => (quest.id === 'field-calibration' ? { ...quest, claimed: true } : quest));
       await route.fulfill({
@@ -316,7 +323,7 @@ await desktop.getByText('Choose a card to replace').waitFor();
 await desktop.getByLabel(/Replace deck slot \d+ Singularity Crown/i).click();
 await desktop.getByLabel(/Inspect deck slot \d+ Solar Warden/i).waitFor();
 await desktop.getByLabel('Deck name').fill('Shield Grind');
-await desktop.getByRole('button', { name: 'Rename / save' }).click();
+await desktop.getByRole('button', { name: 'Rename / Save' }).click();
 await desktop.getByRole('button', { name: 'Use default' }).waitFor();
 await desktop.getByRole('button', { name: 'New deck' }).click();
 await desktop.getByLabel('Deck name').fill('Burst Vault');

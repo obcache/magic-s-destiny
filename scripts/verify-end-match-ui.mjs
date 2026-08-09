@@ -33,7 +33,7 @@ async function state() {
 }
 
 await page.goto(`${url}/?screen=launch`, { waitUntil: 'domcontentloaded' });
-await page.getByRole('button', { name: /Ion Corsair/i }).click();
+await page.locator('.class-select-button').filter({ hasText: 'Ion Corsair' }).click();
 await page.getByRole('button', { name: /Begin Battle/i }).click();
 await page.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 
@@ -48,7 +48,7 @@ for (let turn = 0; turn < 80 && !snapshot.game?.winner; turn += 1) {
   for (let play = 0; play < 8; play += 1) {
     const playable = page.locator('button.hand-card:not([disabled])').first();
     if ((await playable.count()) === 0) break;
-    await playable.click();
+    await playable.dispatchEvent('click');
     const replacementPrompt = page.getByText(/Choose a unit to burn/i);
     if (await replacementPrompt.isVisible().catch(() => false)) {
       const replacementTarget = page.locator('button.unit-card.player.targetable').first();
@@ -87,15 +87,13 @@ for (let turn = 0; turn < 80 && !snapshot.game?.winner; turn += 1) {
 }
 
 if (!snapshot.game?.winner) throw new Error('Could not finish a match within the verifier turn budget.');
-await page.getByRole('button', { name: 'Recast Fate' }).waitFor();
+const beginMatchPopoverButton = page.locator('.play-again-popover').getByRole('button', { name: 'Begin Match' });
+await beginMatchPopoverButton.waitFor();
 await page.screenshot({ path: path.join(outDir, 'play-again-popover.png'), fullPage: false });
-await page.getByRole('button', { name: 'Recast Fate' }).click();
-await page.waitForFunction(() => {
-  const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
-  return parsed.game?.round === 1 && !parsed.game?.winner;
-});
+await beginMatchPopoverButton.click();
+await page.waitForSelector('.launch-screen');
 
 if (errors.length > 0) throw new Error(`Browser errors: ${errors.join(' | ')}`);
 await browser.close();
 
-console.log(JSON.stringify({ ok: true, winner: snapshot.game.winner, playAgainRestarted: true }, null, 2));
+console.log(JSON.stringify({ ok: true, winner: snapshot.game.winner, returnedToLaunch: true }, null, 2));

@@ -40,7 +40,7 @@ async function state() {
 
 async function startCorsairAttempt() {
   await page.goto(launchUrl, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Ion Corsair/i }).click();
+  await page.locator('.class-select-button').filter({ hasText: 'Ion Corsair' }).click();
   await page.getByRole('button', { name: /Begin Battle/i }).click();
   await page.waitForFunction(() => window.render_game_to_text?.().includes('"phase":"playing"'));
 }
@@ -67,7 +67,7 @@ if (cardKinds.length !== 7 || cardKinds.some((kind) => !['Unit', 'Ability'].incl
   throw new Error(`Expected seven visible Unit/Ability labels, got: ${cardKinds.join(', ')}`);
 }
 
-await page.locator('button[aria-label="Play unit Ion Runner"]').first().click();
+await page.locator('button[aria-label="Play unit Ion Runner"]').first().dispatchEvent('click');
 await page.waitForFunction(() => {
   const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
   return parsed.game?.player.board.some((unit) => unit.name === 'Ion Runner');

@@ -1,22 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 860" role="img" aria-label="Mitochondrial Starbloom">
   <defs>
-    <radialGradient id="g" cx="50%" cy="38%" r="68%"><stop offset="0" stop-color="#6bffce" stop-opacity="0.9"/><stop offset="0.34" stop-color="#9aff83" stop-opacity="0.58"/><stop offset="1" stop-color="#050817"/></radialGradient>
-    <linearGradient id="l" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#9aff83"/><stop offset="0.55" stop-color="#61efff"/><stop offset="1" stop-color="#6bffce"/></linearGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="bg" cx="50%" cy="39%" r="72%">
+      <stop offset="0" stop-color="#9aff83" stop-opacity="0.86"/>
+      <stop offset="0.34" stop-color="#6bffce" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#050817"/>
+    </radialGradient>
+    <linearGradient id="vine" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#9aff83"/>
+      <stop offset="0.5" stop-color="#6bffce"/>
+      <stop offset="1" stop-color="#ab7cff"/>
+    </linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>
   <rect width="640" height="860" fill="#050817"/>
-  <rect x="22" y="22" width="596" height="816" rx="42" fill="url(#g)" stroke="url(#l)" stroke-width="7"/>
-  <g opacity="0.42" stroke="#6bffce" stroke-width="2">
-    <path d="M80 140 C230 80 410 80 560 140" fill="none"/>
-    <path d="M70 710 C220 780 420 780 570 710" fill="none"/>
-    <path d="M320 70 L320 790 M90 430 L550 430"/>
+  <rect x="20" y="20" width="600" height="820" rx="42" fill="url(#bg)" stroke="url(#vine)" stroke-width="7"/>
+  <g opacity="0.24" stroke="#6bffce" stroke-width="2" fill="none">
+    <path d="M104 168 C206 96 434 96 536 168"/>
+    <path d="M94 700 C218 776 422 776 546 700"/>
+    <path d="M112 238 C230 300 410 300 528 238 M112 622 C230 560 410 560 528 622"/>
   </g>
-  <g filter="url(#glow)" stroke="url(#l)" stroke-width="10" fill="none" stroke-linejoin="round">
-    <path d="M320 138 L482 255 L420 602 L320 724 L220 602 L158 255 Z"/>
-    <path d="M320 190 L392 292 L362 548 L320 628 L278 548 L248 292 Z"/>
-    <path d="M202 384 H438 M230 488 H410"/>
+  <g filter="url(#glow)">
+    <path d="M320 724 C252 628 220 530 228 430 C236 330 270 236 320 146 C370 236 404 330 412 430 C420 530 388 628 320 724 Z" fill="#06131a" stroke="url(#vine)" stroke-width="8"/>
+    <path d="M320 176 C290 270 286 370 320 430 C354 370 350 270 320 176 Z" fill="#6bffce" opacity="0.42"/>
+    <path d="M320 430 C260 392 204 378 150 394 C186 454 244 484 320 478 C396 484 454 454 490 394 C436 378 380 392 320 430 Z" fill="#9aff83" opacity="0.46"/>
+    <path d="M320 430 C260 470 226 526 222 600 C294 590 332 536 320 430 C308 536 346 590 418 600 C414 526 380 470 320 430 Z" fill="#ab7cff" opacity="0.36"/>
+    <path d="M320 162 C320 162 300 252 320 430 C340 252 320 162 320 162 Z M150 394 C226 412 272 424 320 430 M490 394 C414 412 368 424 320 430 M222 600 C270 538 296 490 320 430 M418 600 C370 538 344 490 320 430" fill="none" stroke="#d9ffee" stroke-width="7" stroke-linecap="round" opacity="0.86"/>
   </g>
-  <circle cx="320" cy="430" r="72" fill="#050817" stroke="url(#l)" stroke-width="6" filter="url(#glow)"/>
-  <text x="320" y="450" text-anchor="middle" font-family="Oxanium, Arial, sans-serif" font-size="58" font-weight="900" fill="#ffffff">MS</text>
+  <circle cx="320" cy="430" r="44" fill="#050817" stroke="#6bffce" stroke-width="6" filter="url(#glow)"/>
+  <circle cx="320" cy="430" r="18" fill="#9aff83" filter="url(#glow)"/>
   <text x="320" y="790" text-anchor="middle" font-family="Oxanium, Arial, sans-serif" font-size="28" font-weight="800" fill="#6bffce" opacity="0.9">GENE-MOD</text>
 </svg>

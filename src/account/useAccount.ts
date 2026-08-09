@@ -37,6 +37,7 @@ export interface AccountController {
   updateDisplayName: (displayName: string) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
   updateSettings: (settings: Partial<UserSettings>) => Promise<void>;
+  updateLastClass: (classId: ClassId) => Promise<void>;
   saveDeck: (classId: ClassId, name: string, cardIds: string[], deckId?: string, modifierIds?: string[]) => Promise<void>;
   equipDeck: (classId: ClassId, target: 'default' | string) => Promise<void>;
   claimQuest: (questId: string, classId: ClassId) => Promise<QuestClaimResponse['reward']>;
@@ -47,6 +48,8 @@ export interface AccountController {
     won: boolean;
     rounds: number;
     mode?: 'pve' | 'pvp';
+    finalCoreHp?: number;
+    finalShield?: number;
   }) => Promise<MatchRewardResult>;
 }
 
@@ -59,18 +62,21 @@ export function useAccount(): AccountController {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       apiRequest<ProfileResponse>('/auth/session'),
       apiRequest<{ enabled: boolean }>('/auth/google/status'),
     ])
-      .then(([sessionResponse, googleResponse]) => {
+      .then(([sessionResult, googleResult]) => {
         if (!active) return;
-        setProfile(sessionResponse.profile);
-        setGoogleEnabled(googleResponse.enabled);
-        setStatus(sessionResponse.profile ? 'authenticated' : 'guest');
-      })
-      .catch(() => {
-        if (active) setStatus('unavailable');
+        const sessionResponse = sessionResult.status === 'fulfilled' ? sessionResult.value : null;
+        const googleResponse = googleResult.status === 'fulfilled' ? googleResult.value : null;
+        setProfile(sessionResponse?.profile ?? null);
+        setGoogleEnabled(Boolean(googleResponse?.enabled));
+        setStatus(sessionResult.status === 'rejected' && googleResult.status === 'rejected'
+          ? 'unavailable'
+          : sessionResponse?.profile
+            ? 'authenticated'
+            : 'guest');
       });
     return () => {
       active = false;
@@ -183,6 +189,21 @@ export function useAccount(): AccountController {
     [run],
   );
 
+  const updateLastClass = useCallback(
+    async (classId: ClassId) => {
+      try {
+        const response = await apiRequest<ProfileResponse>('/profile/last-class', {
+          method: 'PATCH',
+          body: JSON.stringify({ classId }),
+        });
+        setProfile(response.profile);
+      } catch {
+        // Last-class persistence should never interrupt match setup.
+      }
+    },
+    [],
+  );
+
   const saveDeck = useCallback(
     async (classId: ClassId, name: string, cardIds: string[], deckId?: string, modifierIds: string[] = []) => {
       await run('deck', async () => {
@@ -229,7 +250,7 @@ export function useAccount(): AccountController {
   );
 
   const recordMatch = useCallback(
-    async (details: { matchId: string; classId: ClassId; won: boolean; rounds: number; mode?: 'pve' | 'pvp' }) => {
+    async (details: { matchId: string; classId: ClassId; won: boolean; rounds: number; mode?: 'pve' | 'pvp'; finalCoreHp?: number; finalShield?: number }) => {
       const response = await apiRequest<MatchRewardResult>('/progression/matches', {
         method: 'POST',
         body: JSON.stringify(details),
@@ -255,6 +276,7 @@ export function useAccount(): AccountController {
     updateDisplayName,
     uploadAvatar,
     updateSettings,
+    updateLastClass,
     saveDeck,
     equipDeck,
     claimQuest,

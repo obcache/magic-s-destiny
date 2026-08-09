@@ -109,12 +109,14 @@ interface EnemyActionStep {
 
 type AppScreen = 'landing' | 'launch' | 'lore' | 'codex' | 'leaderboards';
 type AudioPreference = 'enabled' | 'muted';
+type OpponentChoice = ClassId | 'random';
 
 const audioPreferenceKey = 'vector-parallax-audio-preference';
 const gameplaySoundtrackMutedKey = 'vector-parallax-gameplay-soundtrack-muted';
 const gameplaySoundtrackVolumeKey = 'vector-parallax-gameplay-soundtrack-volume';
 const gameplayTipsPreferencePrefix = 'vector-parallax-gameplay-tips-hidden';
 const secondChancePrefix = 'vector-parallax-recast-fate';
+const lastClassPreferenceKey = 'vector-parallax-last-class';
 const secondChanceDurationMs = 30 * 60 * 1000;
 const minimumSoundtrackSegmentMs = 30000;
 const minimumSoundtrackSegmentRatio = 0.9;
@@ -383,6 +385,11 @@ function getOrCreatePlayerId() {
   return created;
 }
 
+function storedClassPreference(): ClassId {
+  const stored = localStorage.getItem(lastClassPreferenceKey);
+  return classes.some((classDef) => classDef.id === stored) ? (stored as ClassId) : 'starforged';
+}
+
 function readSecondChancePenalty(key: string) {
   const stored = localStorage.getItem(key);
   if (!stored) return 0;
@@ -465,8 +472,9 @@ export default function App() {
     const requested = params.get('screen');
     return requested === 'launch' || requested === 'lore' || requested === 'codex' || requested === 'leaderboards' ? requested : 'landing';
   });
-  const [selectedClass, setSelectedClass] = useState<ClassId>('starforged');
+  const [selectedClass, setSelectedClass] = useState<ClassId>(storedClassPreference);
   const [enemyClass, setEnemyClass] = useState<ClassId>('broodmind');
+  const [opponentChoice, setOpponentChoice] = useState<OpponentChoice>('broodmind');
   const [queueStatus, setQueueStatus] = useState<QueueStatus>('idle');
   const [queueMessage, setQueueMessage] = useState('PvP matchmaking is ready.');
   const [game, setGame] = useState<GameState | null>(null);
@@ -478,6 +486,7 @@ export default function App() {
   const [secondChancePenalty, setSecondChancePenalty] = useState(0);
   const reportedMatches = useRef(new Set<string>());
   const enemyActionIdRef = useRef(0);
+  const lastSyncedClassRef = useRef<ClassId | null>(null);
   const latest = useRef<SnapshotRef>({
     phase: 'setup',
     queueStatus,
@@ -518,10 +527,30 @@ export default function App() {
   }, [secondChanceKey]);
 
   useEffect(() => {
-    if (enemyClass === selectedClass) {
+    const lastClassId = account.profile?.user.lastClassId;
+    if (!lastClassId || lastClassId === selectedClass) return;
+    const fallbackOpponent = randomEnemyClass(lastClassId);
+    setSelectedClass(lastClassId);
+    setEnemyClass((current) => (current === lastClassId ? fallbackOpponent : current));
+    setOpponentChoice((current) => (current === lastClassId ? fallbackOpponent : current));
+  }, [account.profile?.user.id, account.profile?.user.lastClassId]);
+
+  useEffect(() => {
+    localStorage.setItem(lastClassPreferenceKey, selectedClass);
+    if (!account.profile || lastSyncedClassRef.current === selectedClass || account.profile.user.lastClassId === selectedClass) return;
+    lastSyncedClassRef.current = selectedClass;
+    void account.updateLastClass(selectedClass);
+  }, [account.profile?.user.id, account.profile?.user.lastClassId, selectedClass]);
+
+  useEffect(() => {
+    if (opponentChoice !== 'random' && opponentChoice === selectedClass) {
+      const nextEnemy = randomEnemyClass(selectedClass);
+      setEnemyClass(nextEnemy);
+      setOpponentChoice(nextEnemy);
+    } else if (enemyClass === selectedClass) {
       setEnemyClass(randomEnemyClass(selectedClass));
     }
-  }, [enemyClass, selectedClass]);
+  }, [enemyClass, opponentChoice, selectedClass]);
 
   useEffect(() => {
     latest.current = {
@@ -616,7 +645,8 @@ export default function App() {
       const card = cardById[handCard.cardId];
       return card && card.cost <= game.player.charge;
     });
-    if (hasPlayableCard) return;
+    const hasReadyAttacker = game.player.board.some((unit) => unit.canAttack && unit.stunTurns <= 0 && unitPower(unit) > 0);
+    if (hasPlayableCard || hasReadyAttacker) return;
     const timer = window.setTimeout(() => {
       if (pvpSession) void submitPvpAction({ type: 'endTurn' });
       else setGame((current) => (current?.turn === 'player' ? endPlayerTurn(current) : current));
@@ -706,6 +736,8 @@ export default function App() {
         won: game.winner === 'player',
         rounds: game.round,
         mode: 'pve',
+        finalCoreHp: game.player.hp,
+        finalShield: game.player.shield,
       })
       .then((reward) => {
         const item = cardById[reward.drop.cardId] ?? modifierById[reward.drop.cardId];
@@ -780,7 +812,19 @@ export default function App() {
   function startPracticeAsClass(classId: ClassId) {
     const opponentClass = randomEnemyClass(classId);
     setEnemyClass(opponentClass);
+    setOpponentChoice(opponentClass);
     startPractice(classId, opponentClass, 'Adaptive Parallax Echo');
+  }
+
+  function startConfiguredPractice() {
+    const opponentClass = opponentChoice === 'random' ? randomEnemyClass(selectedClass) : opponentChoice;
+    setEnemyClass(opponentClass);
+    startPractice(selectedClass, opponentClass, opponentChoice === 'random' ? 'Randomized Parallax Echo' : 'Parallax Echo');
+  }
+
+  function chooseOpponent(nextChoice: OpponentChoice) {
+    setOpponentChoice(nextChoice);
+    if (nextChoice !== 'random') setEnemyClass(nextChoice);
   }
 
   async function joinQueue() {
@@ -850,9 +894,9 @@ export default function App() {
 
   const activeClass = classById[selectedClass];
   const activeOpponentClass = classById[enemyClass];
+  const configuredOpponentClass = opponentChoice === 'random' ? null : classById[opponentChoice];
+  const opponentOptions = classes.filter((classDef) => classDef.id !== selectedClass);
   const activePilotName = account.profile?.user.displayName ?? guestPilotName;
-  const activePilotAvatar = account.profile?.user.avatarUrl ?? defaultGuestAvatar;
-  const activePilotKicker = account.profile ? account.profile.rank.tier : 'Guest access';
   const isSignedIn = Boolean(account.profile);
   const pvpClockRemainingMs =
     pvpSession?.turnDeadlineMs && pvpSession.status === 'active'
@@ -897,6 +941,9 @@ export default function App() {
             <button type="button" className="link-action" onClick={() => setScreen('leaderboards')}>
               Leaderboards
             </button>
+            <p className="launch-nav-tagline">
+              Same origin. Different trajectory. Pick a Doctrine, keep seven-card options flowing, and break the rival Core through its unit guard.
+            </p>
           </nav>
           <header className="title-band">
             <div>
@@ -904,99 +951,112 @@ export default function App() {
               <h1>Vector Parallax</h1>
               <strong className="brand-subtitle">Convergence of the Vast</strong>
             </div>
-            <p>
-              Same origin. Different trajectory. Pick a Doctrine, keep seven-card options flowing, and break the rival Core through its unit guard.
-            </p>
           </header>
 
           <section className="setup-grid">
             <div className="class-grid" aria-label="Choose a class">
               {classes.map((classDef) => (
-                <button
+                <article
                   className={`class-tile ${selectedClass === classDef.id ? 'selected' : ''}`}
                   key={classDef.id}
-                  onClick={() => setSelectedClass(classDef.id)}
                   style={{ '--accent': classDef.accent } as React.CSSProperties}
-                  type="button"
                 >
-                  <img src={classDef.portrait} alt="" />
-                  <span className="class-copy">
-                    <strong>{classDef.name}</strong>
-                    <small>{classDef.subtitle}</small>
-                  </span>
-                </button>
+                  <button className="class-select-button" type="button" onClick={() => setSelectedClass(classDef.id)}>
+                    <img src={classDef.portrait} alt="" />
+                    <span className="class-copy">
+                      <strong>{classDef.name}</strong>
+                      <small>{classDef.subtitle}</small>
+                    </span>
+                  </button>
+                  <button
+                    className="class-deck-link"
+                    type="button"
+                    onClick={() => setProfileDestination({ key: Date.now(), tab: 'decks', classId: classDef.id })}
+                    aria-label={`Open ${classDef.name} decks`}
+                    title={`${classDef.name} decks`}
+                  >
+                    <span className="material-symbols-outlined" aria-hidden="true">style</span>
+                  </button>
+                </article>
               ))}
+              <div className="class-grid-heading">
+                <p className="eyebrow">Select Your Class</p>
+                <strong>Choose the Vector you will pilot in this match.</strong>
+              </div>
             </div>
 
-            <aside className="loadout-panel" style={{ '--accent': activeClass.accent } as React.CSSProperties}>
-              <img className="loadout-portrait" src={activeClass.portrait} alt="" />
-              <div>
-                <p className="eyebrow">Selected class</p>
-                <h2>{activeClass.name}</h2>
-                <p>{activeClass.strategy}</p>
-                <div className="pill-row">
-                  {activeClass.strengths.map((strength) => (
-                    <span className="pill" key={strength}>
-                      {strength}
-                    </span>
-                  ))}
+            <section className="launch-command-panel">
+              <section className="match-preview-card" style={{ '--accent': activeClass.accent, '--enemy-accent': configuredOpponentClass?.accent ?? activeOpponentClass.accent } as React.CSSProperties}>
+                <div className="match-preview-heading">
+                  <div>
+                    <p className="eyebrow">PvE Battle</p>
+                    <h2>Match Preview</h2>
+                  </div>
+                  <button className="primary-action launch-cta" type="button" onClick={startConfiguredPractice}>
+                    Begin Battle
+                  </button>
                 </div>
-              </div>
-            </aside>
 
-            <section className="match-panel">
-              <button
-                type="button"
-                className={`launch-profile-card ${isSignedIn ? 'returning-pilot' : ''}`}
-                onClick={() => setProfileDestination({ key: Date.now(), tab: 'overview' })}
-                aria-label={account.profile ? `Open launch profile panel for ${activePilotName}` : 'Open launch guest profile panel'}
-              >
-                <img src={activePilotAvatar} alt="" />
-                <span>
-                  <small>{activePilotKicker}</small>
-                  <strong>{activePilotName}</strong>
-                  <em>{account.profile ? 'Profile, inventory, decks, quests' : 'Guest pilot / sign in for progression'}</em>
-                </span>
-              </button>
-              <section className="match-mode-card pve-mode">
-                <p className="eyebrow">PvE Battle</p>
-                <div className="pve-mode-heading">
-                  <h2>Train against an echo</h2>
-                  <label>
-                    Opponent class
-                    <select value={enemyClass} onChange={(event) => setEnemyClass(event.target.value as ClassId)}>
-                      {classes
-                        .filter((classDef) => classDef.id !== selectedClass)
-                        .map((classDef) => (
-                          <option value={classDef.id} key={classDef.id}>
-                            {classDef.name}
-                          </option>
+                <div className="versus-preview" aria-label="Configured player versus opponent">
+                  <article className="versus-card player-vector">
+                    <img src={activeClass.portrait} alt="" />
+                    <div>
+                      <p className="eyebrow">Your Vector</p>
+                      <h3>{activeClass.name}</h3>
+                      <p>{activeClass.strategy}</p>
+                      <div className="pill-row compact">
+                        {activeClass.strengths.map((strength) => (
+                          <span className="pill" key={strength}>
+                            {strength}
+                          </span>
                         ))}
-                    </select>
-                  </label>
+                      </div>
+                    </div>
+                  </article>
+                  <strong className="versus-mark">VS</strong>
+                  <article className={`versus-card enemy-vector ${opponentChoice === 'random' ? 'randomized' : ''}`}>
+                    {configuredOpponentClass ? (
+                      <img src={configuredOpponentClass.portrait} alt="" />
+                    ) : (
+                      <span className="random-opponent-art">?</span>
+                    )}
+                    <div>
+                      <p className="eyebrow">Echo Vector</p>
+                      <h3>{configuredOpponentClass?.name ?? 'Random Echo'}</h3>
+                      <p>{configuredOpponentClass?.strategy ?? 'A concealed rival doctrine will be chosen when the battle begins.'}</p>
+                    </div>
+                  </article>
                 </div>
-                <dl className="match-config-list" aria-label="PvE match setup">
-                  <div>
-                    <dt>Mode</dt>
-                    <dd>solo echo training</dd>
-                  </div>
-                  <div>
-                    <dt>Your Vector</dt>
-                    <dd>{activeClass.name}</dd>
-                  </div>
-                  <div>
-                    <dt>Opponent Vector</dt>
-                    <dd>{activeOpponentClass.name}</dd>
-                  </div>
-                  <div>
-                    <dt>Class Select</dt>
-                    <dd>left loadout rail</dd>
-                  </div>
-                </dl>
-                <button className="primary-action launch-cta" type="button" onClick={() => startPractice()}>
-                  Begin Battle
-                </button>
+
+                <div className="opponent-select-heading" aria-hidden="true">
+                  <span>Select Opponent</span>
+                </div>
+                <div className="opponent-button-grid" aria-label="Choose opponent class">
+                  {opponentOptions.map((classDef) => (
+                    <button
+                      type="button"
+                      className={`opponent-choice ${opponentChoice === classDef.id ? 'selected' : ''}`}
+                      key={classDef.id}
+                      onClick={() => chooseOpponent(classDef.id)}
+                      style={{ '--accent': classDef.accent } as React.CSSProperties}
+                    >
+                      <img src={classDef.portrait} alt="" />
+                      <span>
+                        <small>Opponent</small>
+                        <strong>{classDef.name}</strong>
+                      </span>
+                    </button>
+                  ))}
+                  <button type="button" className={`opponent-choice random ${opponentChoice === 'random' ? 'selected' : ''}`} onClick={() => chooseOpponent('random')}>
+                    <span className="random-opponent-art">?</span>
+                    <span>
+                      <small>Opponent</small>
+                      <strong>Random</strong>
+                    </span>
+                  </button>
+                </div>
               </section>
+
               <section className="match-mode-card pvp-mode">
                 <p className="eyebrow">PvP Matchmaking</p>
                 <h2>Challenge another Vector</h2>
@@ -1058,6 +1118,13 @@ export default function App() {
           }}
           onRestart={() => {
             recastFate();
+          }}
+          onBeginMatch={() => {
+            void leavePvpSession();
+            setPvpSession(null);
+            setGame(null);
+            setRewardNotice(null);
+            setEnemyActionSteps([]);
           }}
           rewardNotice={rewardNotice}
           onOpenInventory={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'inventory', classId, itemId })}
@@ -1486,6 +1553,7 @@ interface GameBoardProps {
   onEndTurn: () => void;
   onExit: () => void;
   onRestart: () => void;
+  onBeginMatch: () => void;
   rewardNotice: RewardNotice | null;
   onOpenInventory: (classId: ClassId, itemId?: string) => void;
   enemyActionSteps: EnemyActionStep[];
@@ -1506,6 +1574,7 @@ function GameBoard({
   onEndTurn,
   onExit,
   onRestart,
+  onBeginMatch,
   rewardNotice,
   onOpenInventory,
   enemyActionSteps,
@@ -1568,27 +1637,36 @@ function GameBoard({
 
   return (
     <section className="game-screen" aria-label="Vector Parallax battlefield">
-      <button type="button" className="battle-home-button" onClick={onExit} aria-label="Return to home">
-        <span className="material-symbols-outlined" aria-hidden="true">home</span>
-      </button>
+      <div className="battle-control-rail left">
+        <button type="button" className="battle-home-button" onClick={onExit} aria-label="Return to home">
+          <span className="material-symbols-outlined" aria-hidden="true">home</span>
+        </button>
+        <GameplaySoundtrack game={game} />
+      </div>
+      <div className="battle-control-rail right">
+        {pvpClockSeconds !== null ? (
+          <div className={`turn-clock ${pvpClockSeconds <= 15 ? 'urgent' : ''}`} role="status" aria-live="polite">
+            <span>Action clock</span>
+            <strong>{pvpClockSeconds}s</strong>
+          </div>
+        ) : null}
+        {canRecast && !game.winner ? (
+          <button type="button" className="secondary-action recast-action" onClick={onRestart} title="Restart this local match with one fewer opening card for 30 minutes.">
+            <img src={cardById['starlit-reweave'].art} alt="" />
+            <span>
+              <small>{recastPenalty > 0 ? `-${recastPenalty} opening` : 'Second chance'}</small>
+              <strong>Recast Fate</strong>
+            </span>
+          </button>
+        ) : game.winner ? (
+          <button type="button" className="primary-action begin-match-action" onClick={onBeginMatch}>
+            Begin Match
+          </button>
+        ) : null}
+      </div>
       <header className="game-topbar">
         <div>
-          <p className="eyebrow">Round {game.round}</p>
           <h1>{game.winner ? `${game.winner === 'player' ? game.player.name : game.enemy.name} wins` : 'Core engagement'}</h1>
-        </div>
-        <div className="topbar-actions">
-          {pvpClockSeconds !== null ? (
-            <div className={`turn-clock ${pvpClockSeconds <= 15 ? 'urgent' : ''}`} role="status" aria-live="polite">
-              <span>Action clock</span>
-              <strong>{pvpClockSeconds}s</strong>
-            </div>
-          ) : null}
-          <GameplaySoundtrack game={game} />
-          {canRecast && !game.winner ? (
-            <button type="button" className="secondary-action recast-action" onClick={onRestart} title="Restart this local match with one fewer opening card for 30 minutes.">
-              Recast Fate{recastPenalty > 0 ? ` -${recastPenalty}` : ''}
-            </button>
-          ) : null}
         </div>
       </header>
 
@@ -1618,15 +1696,17 @@ function GameBoard({
 
           <div className="turn-ribbon">
             <span className={isPlayerTurn ? 'ready-dot' : 'busy-dot'} />
-            {replacementName
-              ? `Choose a unit to burn for ${replacementName}`
-              : game.winner
-              ? 'Match complete'
-              : isPlayerTurn
-                ? selectedUnit
-                  ? `${selectedUnit.name} is targeting`
-                  : 'Your action phase'
-                : 'Rival action phase'}
+            {`Round ${game.round}: ${
+              replacementName
+                ? `Choose a unit to burn for ${replacementName}`
+                : game.winner
+                ? 'Match complete'
+                : isPlayerTurn
+                  ? selectedUnit
+                    ? `${selectedUnit.name} is targeting`
+                    : 'Your action phase'
+                  : 'Rival action phase'
+            }`}
           </div>
 
           {enemyActionSteps.length > 0 ? <EnemyActionReveal steps={enemyActionSteps} onHover={setHoveredBattleCardId} /> : null}
@@ -1735,12 +1815,10 @@ function GameBoard({
         <div className="play-again-popover" role="status" aria-live="polite">
           <p className="eyebrow">Match complete</p>
           <strong>{game.winner === 'player' ? 'Victory secured' : 'Parallax echo prevailed'}</strong>
-          <span>{canRecast ? 'Recast the same matchup with a smaller opening hand.' : 'Return home to begin another engagement.'}</span>
-          {canRecast ? (
-            <button type="button" className="primary-action" onClick={onRestart}>
-              Recast Fate
-            </button>
-          ) : null}
+          <span>Return to match setup to begin another engagement.</span>
+          <button type="button" className="primary-action" onClick={onBeginMatch}>
+            Begin Match
+          </button>
         </div>
       ) : null}
     </section>
@@ -1868,7 +1946,6 @@ function GameplaySoundtrack({ game }: { game: GameState }) {
       <audio ref={audioRef} preload="auto" onTimeUpdate={handleTimeUpdate} />
       <div className="soundtrack-shell" title={loadError || 'Gameplay soundtrack'}>
         <label className="soundtrack-volume">
-          {loadError ? <span>{loadError}</span> : null}
           <input
             type="range"
             min="0"
@@ -2005,12 +2082,14 @@ function UnitCard({
       <button
         type="button"
         className={`unit-card ${unit.rarity} ${side} ${selected ? 'selected' : ''} ${replacing ? 'replacement-target' : ''} ${canTarget ? 'targetable' : ''}`}
-        onClick={onClick}
+        onClick={() => {
+          if (canTarget) onClick();
+        }}
         onMouseEnter={() => onHover(card?.id ?? null)}
         onMouseLeave={() => onHover(null)}
         onFocus={() => onHover(card?.id ?? null)}
         onBlur={() => onHover(null)}
-        disabled={!canTarget}
+        aria-disabled={!canTarget}
         aria-label={`${replacing ? 'Replace' : side === 'player' ? 'Select' : 'Attack'} ${unit.name}`}
       >
         <img src={unit.art} alt="" />
@@ -2046,17 +2125,21 @@ function HandCardView({
   const card = cardById[handCard.cardId];
   const boardFull = card.kind === 'unit' && game.player.board.length >= 5;
   const canPlay = game.turn === 'player' && !game.winner && game.player.charge >= card.cost;
+  const handleClick = () => {
+    if (!canPlay) return;
+    onPlay();
+  };
 
   return (
       <button
         type="button"
         className={`hand-card ${card.kind} ${card.rarity} ${replacing ? 'selected-for-replace' : ''} ${canPlay ? '' : 'disabled'}`}
-        onClick={onPlay}
+        onClick={handleClick}
         onMouseEnter={() => onHover(card.id)}
         onMouseLeave={() => onHover(null)}
         onFocus={() => onHover(card.id)}
         onBlur={() => onHover(null)}
-        disabled={!canPlay}
+        aria-disabled={!canPlay}
         aria-label={`${boardFull ? 'Choose replacement for' : 'Play'} ${card.kind === 'unit' ? 'unit' : 'ability'} ${card.name}`}
       >
         <span className={`card-kind ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</span>

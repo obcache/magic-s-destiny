@@ -7,6 +7,10 @@ const destination = path.join(root, 'output', 'production', 'astralrift');
 fs.rmSync(destination, { recursive: true, force: true });
 fs.mkdirSync(destination, { recursive: true });
 fs.cpSync(path.join(root, 'dist'), destination, { recursive: true });
+const rootHtaccess = path.join(root, '.htaccess');
+if (fs.existsSync(rootHtaccess)) {
+  fs.copyFileSync(rootHtaccess, path.join(destination, '.htaccess'));
+}
 fs.cpSync(path.join(root, 'api'), path.join(destination, 'api'), {
   recursive: true,
   filter(source) {

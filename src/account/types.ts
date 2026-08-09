@@ -10,6 +10,7 @@ export interface AccountUser {
   avatarUrl: string | null;
   authProviders: string[];
   createdAt: string;
+  lastClassId: ClassId | null;
 }
 
 export interface RankProgress {

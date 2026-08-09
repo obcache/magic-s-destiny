@@ -1,22 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 860" role="img" aria-label="Axiomatic Shield Theory">
   <defs>
-    <radialGradient id="g" cx="50%" cy="38%" r="68%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="0.34" stop-color="#61efff" stop-opacity="0.58"/><stop offset="1" stop-color="#050817"/></radialGradient>
-    <linearGradient id="l" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#61efff"/><stop offset="0.55" stop-color="#ab7cff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="bg" cx="50%" cy="36%" r="70%">
+      <stop offset="0" stop-color="#f8fbff" stop-opacity="0.9"/>
+      <stop offset="0.32" stop-color="#61efff" stop-opacity="0.46"/>
+      <stop offset="1" stop-color="#050817"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#61efff"/>
+      <stop offset="0.58" stop-color="#ab7cff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>
   <rect width="640" height="860" fill="#050817"/>
-  <rect x="22" y="22" width="596" height="816" rx="42" fill="url(#g)" stroke="url(#l)" stroke-width="7"/>
-  <g opacity="0.42" stroke="#ffffff" stroke-width="2">
-    <path d="M80 140 C230 80 410 80 560 140" fill="none"/>
-    <path d="M70 710 C220 780 420 780 570 710" fill="none"/>
-    <path d="M320 70 L320 790 M90 430 L550 430"/>
+  <rect x="20" y="20" width="600" height="820" rx="42" fill="url(#bg)" stroke="url(#edge)" stroke-width="7"/>
+  <g opacity="0.28" stroke="#dffbff" stroke-width="2" fill="none">
+    <path d="M82 166 H558 M82 694 H558 M118 106 L522 754 M522 106 L118 754"/>
+    <path d="M320 72 V788 M68 430 H572"/>
+    <circle cx="320" cy="430" r="272"/>
+    <circle cx="320" cy="430" r="186"/>
   </g>
-  <g filter="url(#glow)" stroke="url(#l)" stroke-width="10" fill="none" stroke-linejoin="round">
-    <path d="M320 138 L482 255 L420 602 L320 724 L220 602 L158 255 Z"/>
-    <path d="M320 190 L392 292 L362 548 L320 628 L278 548 L248 292 Z"/>
-    <path d="M202 384 H438 M230 488 H410"/>
+  <g filter="url(#glow)" fill="none" stroke-linejoin="round">
+    <path d="M320 130 L504 246 L458 598 L320 728 L182 598 L136 246 Z" stroke="url(#edge)" stroke-width="10"/>
+    <path d="M320 194 L426 294 L398 548 L320 626 L242 548 L214 294 Z" stroke="#ffffff" stroke-width="7" opacity="0.88"/>
+    <path d="M184 430 C232 360 282 326 320 326 C358 326 408 360 456 430 C408 500 358 534 320 534 C282 534 232 500 184 430 Z" stroke="#61efff" stroke-width="8"/>
+    <path d="M258 430 H382 M320 368 V492" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
   </g>
-  <circle cx="320" cy="430" r="72" fill="#050817" stroke="url(#l)" stroke-width="6" filter="url(#glow)"/>
-  <text x="320" y="450" text-anchor="middle" font-family="Oxanium, Arial, sans-serif" font-size="58" font-weight="900" fill="#ffffff">AS</text>
+  <g filter="url(#glow)">
+    <circle cx="320" cy="430" r="46" fill="#050817" stroke="#ffffff" stroke-width="5"/>
+    <path d="M320 388 L356 430 L320 472 L284 430 Z" fill="#61efff" opacity="0.82"/>
+  </g>
   <text x="320" y="790" text-anchor="middle" font-family="Oxanium, Arial, sans-serif" font-size="28" font-weight="800" fill="#ffffff" opacity="0.9">STUDY</text>
 </svg>

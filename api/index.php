@@ -145,12 +145,20 @@ function validAvatar(string $mime, string $body): bool
 
 try {
     $configuration = config();
-    $pdo = database($configuration['database']);
-    $gameData = new GameData(dirname(__DIR__) . '/data/reward-cards.json');
-    $repository = new Repository($pdo, $gameData, (string) ($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'));
     $google = new GoogleVerifier((string) ($configuration['google_client_id'] ?? ''));
     $route = isset($_GET['route']) && is_string($_GET['route']) ? '/' . ltrim($_GET['route'], '/') : '/health';
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+
+    if ($method === 'GET' && $route === '/auth/google/status') {
+        jsonResponse(['enabled' => $google->available()]);
+    }
+    if ($method === 'GET' && $route === '/auth/session' && sessionCookie($configuration) === null) {
+        jsonResponse(['profile' => null]);
+    }
+
+    $pdo = database($configuration['database']);
+    $gameData = new GameData(dirname(__DIR__) . '/data/reward-cards.json');
+    $repository = new Repository($pdo, $gameData, (string) ($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'));
 
     if ($method === 'GET' && $route === '/health') {
         jsonResponse([
@@ -162,8 +170,14 @@ try {
         ]);
     }
     if ($method === 'GET' && $route === '/auth/session') {
-        $userId = $repository->userIdForSession(sessionCookie($configuration));
-        jsonResponse(['profile' => $userId ? $repository->buildProfile($userId) : null]);
+        try {
+            $userId = $repository->userIdForSession(sessionCookie($configuration));
+            jsonResponse(['profile' => $userId ? $repository->buildProfile($userId) : null]);
+        } catch (PDOException $error) {
+            error_log('Astral Rift session hydration warning: ' . $error->getMessage());
+            clearSessionCookie($configuration);
+            jsonResponse(['profile' => null, 'warning' => 'Stored session could not be restored.']);
+        }
     }
     if ($method === 'GET' && $route === '/auth/google/status') {
         jsonResponse(['enabled' => $google->available()]);
@@ -175,27 +189,42 @@ try {
         jsonResponse(['clientId' => $configuration['google_client_id'], 'nonce' => $repository->createGoogleNonce()]);
     }
     if ($method === 'POST' && $route === '/auth/google') {
-        $repository->enforceAuthRateLimit((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-        $body = requestBody();
-        $credential = is_string($body['credential'] ?? null) ? $body['credential'] : '';
-        if ($credential === '') {
-            throw new AppException(400, 'Google credential is missing.');
+        $googleStage = 'rate-limit';
+        try {
+            $repository->enforceAuthRateLimit((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+            $googleStage = 'request-body';
+            $body = requestBody();
+            $credential = is_string($body['credential'] ?? null) ? $body['credential'] : '';
+            if ($credential === '') {
+                throw new AppException(400, 'Google credential is missing.');
+            }
+            $googleStage = 'token-verify';
+            $payload = $google->verify($credential);
+            if (!isset($payload['sub'], $payload['email']) || ($payload['email_verified'] ?? false) !== true) {
+                throw new AppException(401, 'Google did not provide a verified email identity.');
+            }
+            $googleStage = 'nonce-consume';
+            if (!$repository->consumeGoogleNonce($payload['nonce'] ?? null)) {
+                throw new AppException(401, 'Google sign-in request expired or was already used.');
+            }
+            $oldToken = sessionCookie($configuration);
+            $googleStage = 'old-session';
+            $currentUserId = $repository->userIdForSession($oldToken);
+            $googleStage = 'identity-upsert';
+            $userId = $repository->authenticateGoogleIdentity([
+                'subject' => $payload['sub'], 'email' => $payload['email'], 'displayName' => $payload['name'] ?? null,
+            ], $currentUserId);
+            $googleStage = 'old-session-delete';
+            $repository->deleteSession($oldToken);
+            $googleStage = 'session-create';
+            $session = $repository->createSession($userId);
+            setSessionCookie($session['token'], $configuration);
+            $googleStage = 'profile-build';
+            jsonResponse(['profile' => $repository->buildProfile($userId)]);
+        } catch (PDOException $error) {
+            error_log("Astral Rift Google auth database error at {$googleStage}: " . $error->getMessage());
+            throw new AppException(503, "Database request failed during Google sign-in stage: {$googleStage}.");
         }
-        $payload = $google->verify($credential);
-        if (!isset($payload['sub'], $payload['email']) || ($payload['email_verified'] ?? false) !== true) {
-            throw new AppException(401, 'Google did not provide a verified email identity.');
-        }
-        if (!$repository->consumeGoogleNonce($payload['nonce'] ?? null)) {
-            throw new AppException(401, 'Google sign-in request expired or was already used.');
-        }
-        $oldToken = sessionCookie($configuration);
-        $userId = $repository->authenticateGoogleIdentity([
-            'subject' => $payload['sub'], 'email' => $payload['email'], 'displayName' => $payload['name'] ?? null,
-        ], $repository->userIdForSession($oldToken));
-        $repository->deleteSession($oldToken);
-        $session = $repository->createSession($userId);
-        setSessionCookie($session['token'], $configuration);
-        jsonResponse(['profile' => $repository->buildProfile($userId)]);
     }
     if ($method === 'POST' && $route === '/auth/register') {
         $repository->enforceAuthRateLimit((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
@@ -226,6 +255,10 @@ try {
     }
     if ($method === 'PATCH' && $route === '/profile/settings') {
         jsonResponse(['profile' => $repository->updateSettings(requireUser($repository, $configuration), requestBody())]);
+    }
+    if ($method === 'PATCH' && $route === '/profile/last-class') {
+        $body = requestBody();
+        jsonResponse(['profile' => $repository->updateLastClass(requireUser($repository, $configuration), $body['classId'] ?? null)]);
     }
     if ($method === 'PUT' && $route === '/profile/avatar') {
         $userId = requireUser($repository, $configuration);

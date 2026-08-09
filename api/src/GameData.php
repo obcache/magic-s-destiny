@@ -127,6 +127,66 @@ final class GameData
                 'corsair' => [['cardId' => 'last-light-flagship', 'quantity' => 1], ['cardId' => 'ballad-of-redline', 'quantity' => 1], ['cardId' => 'redline-reliquary', 'quantity' => 1]],
             ],
         ],
+        [
+            'id' => 'unbroken-core', 'name' => 'Unbroken Core',
+            'description' => 'Win one match with this class while your core remains at perfect health.', 'difficulty' => 'hard',
+            'metric' => 'perfect_core_wins', 'goal' => 1, 'rewardRankPoints' => 120,
+            'rewardsByClass' => [
+                'starforged' => [['cardId' => 'chorus-ward', 'quantity' => 1], ['cardId' => 'harmonic-containment', 'quantity' => 1]],
+                'broodmind' => [['cardId' => 'chitin-psalm', 'quantity' => 1], ['cardId' => 'carapace-memory', 'quantity' => 1]],
+                'corsair' => [['cardId' => 'capacitor-hymn', 'quantity' => 1], ['cardId' => 'phase-keel', 'quantity' => 1]],
+            ],
+        ],
+        [
+            'id' => 'aegis-overflow', 'name' => 'Aegis Overflow',
+            'description' => 'Win one match with this class while holding at least 50 shield.', 'difficulty' => 'hard',
+            'metric' => 'shield_50_wins', 'goal' => 1, 'rewardRankPoints' => 140,
+            'rewardsByClass' => [
+                'starforged' => [['cardId' => 'basilica-of-angles', 'quantity' => 1], ['cardId' => 'recursive-warding', 'quantity' => 1]],
+                'broodmind' => [['cardId' => 'hive-of-unchosen-names', 'quantity' => 1], ['cardId' => 'choral-gland', 'quantity' => 1]],
+                'corsair' => [['cardId' => 'contraband-sun', 'quantity' => 1], ['cardId' => 'black-market-stabilizer', 'quantity' => 1]],
+            ],
+        ],
+        [
+            'id' => 'fivefold-vector', 'name' => 'Fivefold Vector',
+            'description' => 'Win five matches in a row with this class.', 'difficulty' => 'apex',
+            'metric' => 'win_streak', 'goal' => 5, 'rewardRankPoints' => 220,
+            'rewardsByClass' => [
+                'starforged' => [['cardId' => 'choir-of-return', 'quantity' => 1], ['cardId' => 'theorem-of-mercy', 'quantity' => 1]],
+                'broodmind' => [['cardId' => 'witness-under-skin', 'quantity' => 1], ['cardId' => 'consentless-symbiosis', 'quantity' => 1]],
+                'corsair' => [['cardId' => 'afterimage-pilot', 'quantity' => 1], ['cardId' => 'map-of-unmade-routes', 'quantity' => 1]],
+            ],
+        ],
+        [
+            'id' => 'tenfold-convergence', 'name' => 'Tenfold Convergence',
+            'description' => 'Win ten matches in a row with this class.', 'difficulty' => 'apex',
+            'metric' => 'win_streak', 'goal' => 10, 'rewardRankPoints' => 360,
+            'rewardsByClass' => [
+                'starforged' => [['cardId' => 'seraph-of-the-split-law', 'quantity' => 1], ['cardId' => 'choir-index-prime', 'quantity' => 1]],
+                'broodmind' => [['cardId' => 'black-spore-event', 'quantity' => 1], ['cardId' => 'worldseed-override', 'quantity' => 1]],
+                'corsair' => [['cardId' => 'last-light-flagship', 'quantity' => 1], ['cardId' => 'redline-reliquary', 'quantity' => 1]],
+            ],
+        ],
+        [
+            'id' => 'thin-hand-doctrine', 'name' => 'Thin-Hand Doctrine',
+            'description' => 'Win twenty matches with this class after proving its streak discipline.', 'difficulty' => 'apex',
+            'metric' => 'wins', 'goal' => 20, 'rewardRankPoints' => 280,
+            'rewardsByClass' => [
+                'starforged' => [['cardId' => 'lattice-page', 'quantity' => 1], ['cardId' => 'aphelion-geometry', 'quantity' => 1]],
+                'broodmind' => [['cardId' => 'gene-choir-bloom', 'quantity' => 1], ['cardId' => 'mitochondrial-starbloom', 'quantity' => 1]],
+                'corsair' => [['cardId' => 'contraband-star', 'quantity' => 1], ['cardId' => 'illegal-capacitor', 'quantity' => 1]],
+            ],
+        ],
+        [
+            'id' => 'song-amplifier', 'name' => 'Song Amplifier',
+            'description' => 'Win twenty-four matches with this class and recover a stronger song-bearing relic.', 'difficulty' => 'apex',
+            'metric' => 'wins', 'goal' => 24, 'rewardRankPoints' => 420,
+            'rewardsByClass' => [
+                'starforged' => [['cardId' => 'the-lattice-absolves', 'quantity' => 1], ['cardId' => 'canticle-of-the-lattice', 'quantity' => 1]],
+                'broodmind' => [['cardId' => 'chorus-of-the-hive', 'quantity' => 1], ['cardId' => 'consentless-symbiosis', 'quantity' => 1]],
+                'corsair' => [['cardId' => 'ballad-of-redline', 'quantity' => 1], ['cardId' => 'contraband-sun', 'quantity' => 1]],
+            ],
+        ],
     ];
 
     private array $rewardCards;
