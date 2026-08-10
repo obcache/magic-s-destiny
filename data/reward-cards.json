@@ -1540,7 +1540,7 @@
     "kind": "ability",
     "cost": 2,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/oath-of-parallax.svg",
+    "art": "assets/art/rewards/generated/oath-of-parallax.webp",
     "role": "shield cadence",
     "tags": [
       "ability",

@@ -30,8 +30,8 @@ import {
   type SoundtrackSegment,
   type SoundtrackTrack,
 } from './game/soundtrack';
-import { FullCardPreview, cardForPreview } from './game/CardPreview';
-import type { CardDefinition, ClassId, CombatantState, GameState, HandCard, Side, UnitInstance } from './game/types';
+import { DropRevealModal, FullCardPreview, cardForPreview } from './game/CardPreview';
+import type { CardDefinition, CardRarity, ClassId, CombatantState, GameState, HandCard, Side, UnitInstance } from './game/types';
 
 type QueueStatus = 'idle' | 'searching' | 'queued' | 'matched' | 'error';
 
@@ -97,6 +97,9 @@ interface RewardNotice {
   questClassId?: ClassId;
   inventoryClassId?: ClassId;
   itemId?: string;
+  itemType?: 'card' | 'modifier';
+  rarity?: Exclude<CardRarity, 'standard'>;
+  source?: string;
 }
 
 interface EnemyActionStep {
@@ -774,6 +777,9 @@ export default function App() {
           questClassId: reward.completedQuestIds.length > 0 ? game.player.classId : undefined,
           inventoryClassId: game.player.classId,
           itemId: reward.drop.cardId,
+          itemType: reward.drop.itemType ?? 'card',
+          rarity: reward.drop.rarity,
+          source: 'PvE match',
         });
       })
       .catch((error) => {
@@ -1155,6 +1161,8 @@ export default function App() {
           }}
           rewardNotice={rewardNotice}
           onOpenInventory={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'inventory', classId, itemId })}
+          onOpenDeckBuilder={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'decks', classId, itemId })}
+          onDismissReward={() => setRewardNotice(null)}
           enemyActionSteps={enemyActionSteps}
           pvpClockRemainingMs={pvpClockRemainingMs}
           instructionPreferenceKey={`${gameplayTipsPreferencePrefix}:${account.profile?.user.id ?? 'guest'}`}
@@ -1609,6 +1617,8 @@ interface GameBoardProps {
   onBeginMatch: () => void;
   rewardNotice: RewardNotice | null;
   onOpenInventory: (classId: ClassId, itemId?: string) => void;
+  onOpenDeckBuilder: (classId: ClassId, itemId?: string) => void;
+  onDismissReward: () => void;
   enemyActionSteps: EnemyActionStep[];
   pvpClockRemainingMs: number | null;
   instructionPreferenceKey: string;
@@ -1630,6 +1640,8 @@ function GameBoard({
   onBeginMatch,
   rewardNotice,
   onOpenInventory,
+  onOpenDeckBuilder,
+  onDismissReward,
   enemyActionSteps,
   pvpClockRemainingMs,
   instructionPreferenceKey,
@@ -1651,6 +1663,7 @@ function GameBoard({
   const replacementCard = replacementCardId ? game.player.hand.find((card) => card.instanceId === replacementCardId) : null;
   const replacementName = replacementCard ? cardById[replacementCard.cardId]?.name : null;
   const hoveredBattleCard = hoveredBattleCardId ? cardById[hoveredBattleCardId] : null;
+  const rewardItem = rewardNotice?.itemId ? cardById[rewardNotice.itemId] ?? modifierById[rewardNotice.itemId] : null;
   const pvpClockSeconds = pvpClockRemainingMs === null ? null : Math.max(0, Math.ceil(pvpClockRemainingMs / 1000));
 
   useEffect(() => {
@@ -1873,6 +1886,18 @@ function GameBoard({
             Begin Match
           </button>
         </div>
+      ) : null}
+      {rewardNotice?.inventoryClassId && rewardNotice.rarity && rewardItem ? (
+        <DropRevealModal
+          item={rewardItem}
+          rarity={rewardNotice.rarity}
+          source={rewardNotice.source ?? 'Match reward'}
+          onViewDeckBuilder={() => {
+            onOpenDeckBuilder(rewardNotice.inventoryClassId!, rewardNotice.itemId);
+            onDismissReward();
+          }}
+          onDismiss={onDismissReward}
+        />
       ) : null}
     </section>
   );

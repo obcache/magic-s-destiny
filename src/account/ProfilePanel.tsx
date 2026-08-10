@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CardHoverPreview, FullCardPreview, FullModifierPreview } from '../game/CardPreview';
+import { CardHoverPreview, DropRevealModal, FullCardPreview, FullModifierPreview, type PreviewItem } from '../game/CardPreview';
 import { cardById, cards, classById, classes, modifierById, modifiers } from '../game/catalog';
-import type { CardDefinition, ClassId } from '../game/types';
+import type { CardDefinition, CardRarity, ClassId } from '../game/types';
 import type { LeaderboardRow, PlayerDeck, UserSettings } from './types';
 import type { AccountController } from './useAccount';
 
@@ -262,7 +262,19 @@ function ProfileWorkspace({
         {tab === 'overview' ? <OverviewPanel account={account} guestAvatar={guestAvatar} /> : null}
         {tab === 'inventory' ? <InventoryPanel account={account} classScope={classScope} setClassScope={setClassScope} focusItemId={destination?.itemId} onPracticeClass={onPracticeClass} onClose={onClose} /> : null}
         {tab === 'decks' ? <DeckPanel account={account} classScope={classScope} setClassScope={setClassScope} onPracticeClass={onPracticeClass} onClose={onClose} /> : null}
-        {tab === 'quests' ? <QuestPanel account={account} classScope={classScope} setClassScope={setClassScope} onPracticeClass={onPracticeClass} onClose={onClose} /> : null}
+        {tab === 'quests' ? (
+          <QuestPanel
+            account={account}
+            classScope={classScope}
+            setClassScope={setClassScope}
+            onPracticeClass={onPracticeClass}
+            onClose={onClose}
+            onOpenDeckBuilder={(classId) => {
+              setClassScope(classId);
+              setTab('decks');
+            }}
+          />
+        ) : null}
         {tab === 'lore' ? <LoreAccessPanel /> : null}
         {tab === 'codex' ? <ProfileCodexPanel /> : null}
         {tab === 'leaderboards' ? <LeaderboardPanel account={account} /> : null}
@@ -1129,24 +1141,39 @@ function QuestPanel({
   setClassScope,
   onPracticeClass,
   onClose,
+  onOpenDeckBuilder,
 }: {
   account: AccountController;
   classScope: ClassScope;
   setClassScope: (value: ClassScope) => void;
   onPracticeClass?: (classId: ClassId) => void;
   onClose?: () => void;
+  onOpenDeckBuilder: (classId: ClassId, itemId?: string) => void;
 }) {
   const quests = account.profile!.quests;
   const [claimMessage, setClaimMessage] = useState('');
+  const [claimReveal, setClaimReveal] = useState<{ item: PreviewItem; rarity: Exclude<CardRarity, 'standard'>; source: string; classId: ClassId; itemId: string } | null>(null);
   const visibleQuests = classScope === 'convergence' ? quests : quests.filter((quest) => quest.classId === classScope);
 
   async function claim(questId: string, classId: ClassId) {
     try {
       const reward = await account.claimQuest(questId, classId);
+      const quest = quests.find((candidate) => candidate.id === questId && candidate.classId === classId);
       const cardNames = reward.cards
         .map((card) => `${cardById[card.cardId]?.name ?? card.cardId} x${card.quantity}`)
         .join(' and ');
       setClaimMessage(`Recovered ${cardNames} and ${reward.rankPoints} rank points.`);
+      const firstReward = reward.cards[0];
+      const item = firstReward ? cardById[firstReward.cardId] ?? modifierById[firstReward.cardId] : null;
+      if (firstReward && item) {
+        setClaimReveal({
+          item,
+          rarity: firstReward.rarity,
+          source: quest?.name ?? 'Quest reward',
+          classId,
+          itemId: firstReward.cardId,
+        });
+      }
     } catch {
       setClaimMessage('');
     }
@@ -1196,6 +1223,18 @@ function QuestPanel({
           );
         })}
       </div>
+      {claimReveal ? (
+        <DropRevealModal
+          item={claimReveal.item}
+          rarity={claimReveal.rarity}
+          source={claimReveal.source}
+          onViewDeckBuilder={() => {
+            onOpenDeckBuilder(claimReveal.classId, claimReveal.itemId);
+            setClaimReveal(null);
+          }}
+          onDismiss={() => setClaimReveal(null)}
+        />
+      ) : null}
     </section>
   );
 }

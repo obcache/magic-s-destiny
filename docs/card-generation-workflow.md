@@ -59,6 +59,16 @@ Save final card art as a strict portrait ratio:
 
 After saving the asset, update the relevant `art` field to point at the final `.webp` or `.png`.
 
+## Canonical Card Frame Prompt
+
+Use this prompt only when designing the React/CSS card frame or a non-art UI reference. Do not include this border in individual card art prompts, because the app should render the canonical frame consistently around every full card.
+
+```text
+Design a thin, premium digital card border for Vector Parallax: Convergence of the Vast, an original cosmic science-fantasy card battler. The border should feel like etched star-metal, refracted vector glass, and subtle circuit-lattice geometry, with restrained cyan, violet, and warm gold light. It should be elegant and narrow, not bulky, leaving generous safe padding for card title, cost, type labels, stats, and rules text. No logos, no readable text, no icons from existing franchises, no Magic: The Gathering trade dress, no Destiny/Bungie/Sony visual language, no set symbols, no watermark.
+```
+
+The current implementation renders this frame in CSS on `.deck-card-preview`, with React-owned title/rules/stats text and art inside the frame.
+
 ## IP Guardrails
 
 Every card and art prompt must stay within these boundaries:

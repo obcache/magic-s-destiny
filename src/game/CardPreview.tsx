@@ -88,3 +88,45 @@ export function FullModifierPreview({ modifier, className = '' }: { modifier: Mo
 export function cardForPreview(cardId?: string | null) {
   return cardId ? cardById[cardId] ?? null : null;
 }
+
+export type PreviewItem = CardDefinition | ModifierDefinition;
+
+export function FullItemPreview({ item, className = '' }: { item: PreviewItem; className?: string }) {
+  return 'cost' in item ? <FullCardPreview card={item} className={className} /> : <FullModifierPreview modifier={item} className={className} />;
+}
+
+export function DropRevealModal({
+  item,
+  rarity,
+  source,
+  onViewDeckBuilder,
+  onDismiss,
+}: {
+  item: PreviewItem;
+  rarity: string;
+  source: string;
+  onViewDeckBuilder: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="drop-reveal-backdrop" role="presentation">
+      <section className={`drop-reveal-modal ${rarity}`} role="dialog" aria-modal="true" aria-label={`${item.name} drop received`}>
+        <header className="drop-reveal-header">
+          <strong>Received {rarity} drop</strong>
+          <span>Source: {source}</span>
+        </header>
+        <FullItemPreview item={item} className="drop-reveal-card" />
+        <div className="drop-reveal-actions" aria-label="Drop actions">
+          <button type="button" className="drop-icon-action" onClick={onViewDeckBuilder} aria-label="View in deck builder" title="View in deck builder">
+            <span className="material-symbols-outlined" aria-hidden="true">style</span>
+            <strong>Deck builder</strong>
+          </button>
+          <button type="button" className="drop-icon-action" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
+            <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            <strong>Dismiss</strong>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
