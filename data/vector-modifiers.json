@@ -5,11 +5,20 @@
     "kind": "study",
     "name": "Axiomatic Shield Theory",
     "rarity": "rare",
-    "art": "assets/art/modifiers/starforged-axiomatic-shield-theory.svg",
+    "art": "assets/art/modifiers/axiomatic-shield-theory.webp",
     "role": "opening defense",
-    "tags": ["study", "shield", "stewarding"],
+    "tags": [
+      "study",
+      "shield",
+      "stewarding"
+    ],
     "text": "Begin each engagement with +3 shield. The Arcanist treats protection as proof before power.",
-    "effects": [{ "type": "startShield", "amount": 3 }]
+    "effects": [
+      {
+        "type": "startShield",
+        "amount": 3
+      }
+    ]
   },
   {
     "id": "harmonic-containment",
@@ -17,11 +26,20 @@
     "kind": "study",
     "name": "Harmonic Containment",
     "rarity": "rare",
-    "art": "assets/art/modifiers/starforged-harmonic-containment.svg",
+    "art": "assets/art/modifiers/harmonic-containment.webp",
     "role": "turn shield",
-    "tags": ["study", "song", "shield"],
+    "tags": [
+      "study",
+      "song",
+      "shield"
+    ],
     "text": "At the start of your turns, add 1 shield. The lattice sings in small corrections.",
-    "effects": [{ "type": "beginTurnShield", "amount": 1 }]
+    "effects": [
+      {
+        "type": "beginTurnShield",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "recursive-warding",
@@ -29,11 +47,21 @@
     "kind": "study",
     "name": "Recursive Warding",
     "rarity": "legendary",
-    "art": "assets/art/modifiers/starforged-recursive-warding.svg",
+    "art": "assets/art/modifiers/recursive-warding.webp",
     "role": "unit fortification",
-    "tags": ["study", "unit", "guard"],
+    "tags": [
+      "study",
+      "unit",
+      "guard"
+    ],
     "text": "Whenever you deploy a unit, it gains +0 strike and +1 guard.",
-    "effects": [{ "type": "unitDeployBuff", "attack": 0, "guard": 1 }]
+    "effects": [
+      {
+        "type": "unitDeployBuff",
+        "attack": 0,
+        "guard": 1
+      }
+    ]
   },
   {
     "id": "aphelion-geometry",
@@ -41,11 +69,20 @@
     "kind": "study",
     "name": "Aphelion Geometry",
     "rarity": "legendary",
-    "art": "assets/art/modifiers/starforged-aphelion-geometry.svg",
+    "art": "assets/art/modifiers/aphelion-geometry.webp",
     "role": "ability defense",
-    "tags": ["study", "ability", "shield"],
+    "tags": [
+      "study",
+      "ability",
+      "shield"
+    ],
     "text": "Whenever you trigger an ability, add 1 shield.",
-    "effects": [{ "type": "abilityShield", "amount": 1 }]
+    "effects": [
+      {
+        "type": "abilityShield",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "theorem-of-mercy",
@@ -53,11 +90,24 @@
     "kind": "study",
     "name": "Theorem of Mercy",
     "rarity": "exotic",
-    "art": "assets/art/modifiers/starforged-theorem-of-mercy.svg",
+    "art": "assets/art/modifiers/theorem-of-mercy.webp",
     "role": "tempo ward",
-    "tags": ["study", "shield", "charge"],
+    "tags": [
+      "study",
+      "shield",
+      "charge"
+    ],
     "text": "Begin each engagement with +2 shield and +1 charge.",
-    "effects": [{ "type": "startShield", "amount": 2 }, { "type": "startCharge", "amount": 1 }]
+    "effects": [
+      {
+        "type": "startShield",
+        "amount": 2
+      },
+      {
+        "type": "startCharge",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "choir-index-prime",
@@ -65,11 +115,25 @@
     "kind": "study",
     "name": "Choir Index Prime",
     "rarity": "exotic",
-    "art": "assets/art/modifiers/starforged-choir-index-prime.svg",
+    "art": "assets/art/modifiers/choir-index-prime.webp",
     "role": "compound discipline",
-    "tags": ["study", "song", "unit"],
+    "tags": [
+      "study",
+      "song",
+      "unit"
+    ],
     "text": "At the start of your turns, add 1 shield. Units you deploy gain +1 guard.",
-    "effects": [{ "type": "beginTurnShield", "amount": 1 }, { "type": "unitDeployBuff", "attack": 0, "guard": 1 }]
+    "effects": [
+      {
+        "type": "beginTurnShield",
+        "amount": 1
+      },
+      {
+        "type": "unitDeployBuff",
+        "attack": 0,
+        "guard": 1
+      }
+    ]
   },
   {
     "id": "mitochondrial-starbloom",
@@ -77,11 +141,20 @@
     "kind": "gene-mod",
     "name": "Mitochondrial Starbloom",
     "rarity": "rare",
-    "art": "assets/art/modifiers/broodmind-mitochondrial-starbloom.svg",
+    "art": "assets/art/modifiers/mitochondrial-starbloom.webp",
     "role": "core regeneration",
-    "tags": ["gene", "repair", "growth"],
+    "tags": [
+      "gene",
+      "repair",
+      "growth"
+    ],
     "text": "At the start of your turns, regenerate 1 core health if your core is damaged. The colony metabolizes harm into recovery.",
-    "effects": [{ "type": "beginTurnHeal", "amount": 1 }]
+    "effects": [
+      {
+        "type": "beginTurnHeal",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "carapace-memory",
@@ -89,11 +162,21 @@
     "kind": "gene-mod",
     "name": "Carapace Memory",
     "rarity": "rare",
-    "art": "assets/art/modifiers/broodmind-carapace-memory.svg",
+    "art": "assets/art/modifiers/carapace-memory.webp",
     "role": "spawn guard",
-    "tags": ["gene", "unit", "guard"],
+    "tags": [
+      "gene",
+      "unit",
+      "guard"
+    ],
     "text": "Whenever you deploy a unit, it gains +1 guard.",
-    "effects": [{ "type": "unitDeployBuff", "attack": 0, "guard": 1 }]
+    "effects": [
+      {
+        "type": "unitDeployBuff",
+        "attack": 0,
+        "guard": 1
+      }
+    ]
   },
   {
     "id": "synaptic-accelerant",
@@ -101,11 +184,20 @@
     "kind": "gene-mod",
     "name": "Synaptic Accelerant",
     "rarity": "legendary",
-    "art": "assets/art/modifiers/broodmind-synaptic-accelerant.svg",
+    "art": "assets/art/modifiers/synaptic-accelerant.webp",
     "role": "turn metabolism",
-    "tags": ["gene", "charge", "communion"],
+    "tags": [
+      "gene",
+      "charge",
+      "communion"
+    ],
     "text": "At the start of your turns, gain 1 charge this turn.",
-    "effects": [{ "type": "beginTurnCharge", "amount": 1 }]
+    "effects": [
+      {
+        "type": "beginTurnCharge",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "choral-gland",
@@ -113,11 +205,20 @@
     "kind": "gene-mod",
     "name": "Choral Gland",
     "rarity": "legendary",
-    "art": "assets/art/modifiers/broodmind-choral-gland.svg",
+    "art": "assets/art/modifiers/choral-gland.webp",
     "role": "ability shell",
-    "tags": ["gene", "song", "shield"],
+    "tags": [
+      "gene",
+      "song",
+      "shield"
+    ],
     "text": "Whenever you trigger an ability, add 1 shield.",
-    "effects": [{ "type": "abilityShield", "amount": 1 }]
+    "effects": [
+      {
+        "type": "abilityShield",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "worldseed-override",
@@ -125,11 +226,21 @@
     "kind": "gene-mod",
     "name": "Worldseed Override",
     "rarity": "exotic",
-    "art": "assets/art/modifiers/broodmind-worldseed-override.svg",
+    "art": "assets/art/modifiers/worldseed-override.webp",
     "role": "adapted body",
-    "tags": ["gene", "unit", "swarm"],
+    "tags": [
+      "gene",
+      "unit",
+      "swarm"
+    ],
     "text": "Units you deploy gain +1 strike and +1 guard.",
-    "effects": [{ "type": "unitDeployBuff", "attack": 1, "guard": 1 }]
+    "effects": [
+      {
+        "type": "unitDeployBuff",
+        "attack": 1,
+        "guard": 1
+      }
+    ]
   },
   {
     "id": "consentless-symbiosis",
@@ -137,11 +248,24 @@
     "kind": "gene-mod",
     "name": "Consentless Symbiosis",
     "rarity": "exotic",
-    "art": "assets/art/modifiers/broodmind-consentless-symbiosis.svg",
+    "art": "assets/art/modifiers/consentless-symbiosis.webp",
     "role": "burden economy",
-    "tags": ["gene", "shield", "charge"],
+    "tags": [
+      "gene",
+      "shield",
+      "charge"
+    ],
     "text": "Begin each engagement with +2 shield and +1 charge.",
-    "effects": [{ "type": "startShield", "amount": 2 }, { "type": "startCharge", "amount": 1 }]
+    "effects": [
+      {
+        "type": "startShield",
+        "amount": 2
+      },
+      {
+        "type": "startCharge",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "illegal-capacitor",
@@ -149,11 +273,20 @@
     "kind": "artifact",
     "name": "Illegal Capacitor",
     "rarity": "rare",
-    "art": "assets/art/modifiers/corsair-illegal-capacitor.svg",
+    "art": "assets/art/modifiers/illegal-capacitor.webp",
     "role": "opening charge",
-    "tags": ["artifact", "charge", "contraband"],
+    "tags": [
+      "artifact",
+      "charge",
+      "contraband"
+    ],
     "text": "Begin each engagement with +1 charge.",
-    "effects": [{ "type": "startCharge", "amount": 1 }]
+    "effects": [
+      {
+        "type": "startCharge",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "phase-keel",
@@ -161,11 +294,20 @@
     "kind": "artifact",
     "name": "Phase Keel",
     "rarity": "rare",
-    "art": "assets/art/modifiers/corsair-phase-keel.svg",
+    "art": "assets/art/modifiers/phase-keel.webp",
     "role": "rush defense",
-    "tags": ["artifact", "rush", "shield"],
+    "tags": [
+      "artifact",
+      "rush",
+      "shield"
+    ],
     "text": "Whenever you deploy a rush unit, add 1 shield.",
-    "effects": [{ "type": "rushUnitShield", "amount": 1 }]
+    "effects": [
+      {
+        "type": "rushUnitShield",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "black-market-stabilizer",
@@ -173,11 +315,20 @@
     "kind": "artifact",
     "name": "Black-Market Stabilizer",
     "rarity": "legendary",
-    "art": "assets/art/modifiers/corsair-black-market-stabilizer.svg",
+    "art": "assets/art/modifiers/black-market-stabilizer.webp",
     "role": "turn burst",
-    "tags": ["artifact", "charge", "redline"],
+    "tags": [
+      "artifact",
+      "charge",
+      "redline"
+    ],
     "text": "At the start of your turns, gain 1 charge this turn.",
-    "effects": [{ "type": "beginTurnCharge", "amount": 1 }]
+    "effects": [
+      {
+        "type": "beginTurnCharge",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "contraband-sun",
@@ -185,11 +336,20 @@
     "kind": "artifact",
     "name": "Contraband Sun",
     "rarity": "legendary",
-    "art": "assets/art/modifiers/corsair-contraband-sun.svg",
+    "art": "assets/art/modifiers/contraband-sun.webp",
     "role": "ability casing",
-    "tags": ["artifact", "ability", "shield"],
+    "tags": [
+      "artifact",
+      "ability",
+      "shield"
+    ],
     "text": "Whenever you trigger an ability, add 1 shield.",
-    "effects": [{ "type": "abilityShield", "amount": 1 }]
+    "effects": [
+      {
+        "type": "abilityShield",
+        "amount": 1
+      }
+    ]
   },
   {
     "id": "map-of-unmade-routes",
@@ -197,11 +357,21 @@
     "kind": "artifact",
     "name": "Map of Unmade Routes",
     "rarity": "exotic",
-    "art": "assets/art/modifiers/corsair-map-of-unmade-routes.svg",
+    "art": "assets/art/modifiers/map-of-unmade-routes.webp",
     "role": "tempo doctrine",
-    "tags": ["artifact", "rush", "unit"],
+    "tags": [
+      "artifact",
+      "rush",
+      "unit"
+    ],
     "text": "Units you deploy gain +1 strike.",
-    "effects": [{ "type": "unitDeployBuff", "attack": 1, "guard": 0 }]
+    "effects": [
+      {
+        "type": "unitDeployBuff",
+        "attack": 1,
+        "guard": 0
+      }
+    ]
   },
   {
     "id": "redline-reliquary",
@@ -209,10 +379,23 @@
     "kind": "artifact",
     "name": "Redline Reliquary",
     "rarity": "exotic",
-    "art": "assets/art/modifiers/corsair-redline-reliquary.svg",
+    "art": "assets/art/modifiers/redline-reliquary.webp",
     "role": "all-in engine",
-    "tags": ["artifact", "charge", "shield"],
+    "tags": [
+      "artifact",
+      "charge",
+      "shield"
+    ],
     "text": "Begin with +1 charge. Whenever you deploy a rush unit, add 1 shield.",
-    "effects": [{ "type": "startCharge", "amount": 1 }, { "type": "rushUnitShield", "amount": 1 }]
+    "effects": [
+      {
+        "type": "startCharge",
+        "amount": 1
+      },
+      {
+        "type": "rushUnitShield",
+        "amount": 1
+      }
+    ]
   }
 ]

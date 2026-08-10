@@ -1676,7 +1676,7 @@
     "kind": "ability",
     "cost": 4,
     "artKey": "gravity",
-    "art": "assets/art/rewards/generated/vector-sundial.svg",
+    "art": "assets/art/rewards/generated/vector-sundial.webp",
     "role": "timing test",
     "tags": [
       "ability",
@@ -1703,7 +1703,7 @@
     "kind": "ability",
     "cost": 4,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/chorus-ward.svg",
+    "art": "assets/art/rewards/generated/chorus-ward.webp",
     "role": "wide shelter",
     "tags": [
       "ability",
@@ -1732,7 +1732,7 @@
     "kind": "unit",
     "cost": 4,
     "artKey": "starforged",
-    "art": "assets/art/rewards/generated/equation-runner.svg",
+    "art": "assets/art/rewards/generated/equation-runner.webp",
     "role": "ready proof",
     "tags": [
       "unit",
@@ -1759,7 +1759,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/starwell-penitent.svg",
+    "art": "assets/art/rewards/generated/starwell-penitent.webp",
     "role": "burden bearer",
     "tags": [
       "unit",
@@ -1789,7 +1789,7 @@
     "kind": "ability",
     "cost": 4,
     "artKey": "gravity",
-    "art": "assets/art/rewards/generated/aphelion-theorem.svg",
+    "art": "assets/art/rewards/generated/aphelion-theorem.webp",
     "role": "exposure theorem",
     "tags": [
       "ability",
@@ -1817,7 +1817,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "starforged",
-    "art": "assets/art/rewards/generated/sacred-orbit-engine.svg",
+    "art": "assets/art/rewards/generated/sacred-orbit-engine.webp",
     "role": "charge bastion",
     "tags": [
       "unit",
@@ -1847,7 +1847,7 @@
     "kind": "ability",
     "cost": 5,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/basilica-of-angles.svg",
+    "art": "assets/art/rewards/generated/basilica-of-angles.webp",
     "role": "formation sanctuary",
     "tags": [
       "ability",
@@ -1871,7 +1871,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "starforged",
-    "art": "assets/art/rewards/generated/parallax-advocate.svg",
+    "art": "assets/art/rewards/generated/parallax-advocate.webp",
     "role": "judgment anchor",
     "tags": [
       "unit",
@@ -1902,7 +1902,7 @@
     "kind": "ability",
     "cost": 6,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/choir-of-return.svg",
+    "art": "assets/art/rewards/generated/choir-of-return.webp",
     "role": "late recovery",
     "tags": [
       "ability",
@@ -1930,7 +1930,7 @@
     "kind": "unit",
     "cost": 6,
     "artKey": "gravity",
-    "art": "assets/art/rewards/generated/singularity-monastic.svg",
+    "art": "assets/art/rewards/generated/singularity-monastic.webp",
     "role": "patient finisher",
     "tags": [
       "unit",
@@ -1960,7 +1960,7 @@
     "kind": "ability",
     "cost": 6,
     "artKey": "gravity",
-    "art": "assets/art/rewards/generated/axiom-without-shadow.svg",
+    "art": "assets/art/rewards/generated/axiom-without-shadow.webp",
     "role": "ontological breach",
     "tags": [
       "ability",
@@ -1989,7 +1989,7 @@
     "kind": "unit",
     "cost": 7,
     "artKey": "starforged",
-    "art": "assets/art/rewards/generated/seraph-of-the-split-law.svg",
+    "art": "assets/art/rewards/generated/seraph-of-the-split-law.webp",
     "role": "divine contradiction",
     "tags": [
       "unit",
@@ -2019,7 +2019,7 @@
     "kind": "ability",
     "cost": 8,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/the-lattice-absolves.svg",
+    "art": "assets/art/rewards/generated/the-lattice-absolves.webp",
     "role": "total sanctuary",
     "tags": [
       "ability",
@@ -2053,7 +2053,7 @@
     "kind": "unit",
     "cost": 2,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/spore-of-former-stars.svg",
+    "art": "assets/art/rewards/generated/spore-of-former-stars.webp",
     "role": "ancestral seed",
     "tags": [
       "unit",
@@ -2080,7 +2080,7 @@
     "kind": "ability",
     "cost": 2,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/mycelial-vow.svg",
+    "art": "assets/art/rewards/generated/mycelial-vow.webp",
     "role": "swarm rite",
     "tags": [
       "ability",
@@ -2111,7 +2111,7 @@
     "kind": "ability",
     "cost": 3,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/borrowed-nervature.svg",
+    "art": "assets/art/rewards/generated/borrowed-nervature.webp",
     "role": "debilitating weave",
     "tags": [
       "ability",
@@ -2138,7 +2138,7 @@
     "kind": "unit",
     "cost": 3,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/larval-oracle.svg",
+    "art": "assets/art/rewards/generated/larval-oracle.webp",
     "role": "growth reader",
     "tags": [
       "unit",
@@ -2170,7 +2170,7 @@
     "kind": "ability",
     "cost": 3,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/chitin-psalm.svg",
+    "art": "assets/art/rewards/generated/chitin-psalm.webp",
     "role": "guard hymn",
     "tags": [
       "ability",
@@ -2194,7 +2194,7 @@
     "kind": "ability",
     "cost": 4,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/parasite-litany.svg",
+    "art": "assets/art/rewards/generated/parasite-litany.webp",
     "role": "softening hymn",
     "tags": [
       "ability",
@@ -2223,7 +2223,7 @@
     "kind": "unit",
     "cost": 4,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/choral-carapace.svg",
+    "art": "assets/art/rewards/generated/choral-carapace.webp",
     "role": "living wall",
     "tags": [
       "unit",
@@ -2248,7 +2248,7 @@
     "kind": "unit",
     "cost": 4,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/dreaming-husk.svg",
+    "art": "assets/art/rewards/generated/dreaming-husk.webp",
     "role": "delayed bruiser",
     "tags": [
       "unit",
@@ -2273,7 +2273,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/nidus-pilgrim.svg",
+    "art": "assets/art/rewards/generated/nidus-pilgrim.webp",
     "role": "wide maker",
     "tags": [
       "unit",
@@ -2300,7 +2300,7 @@
     "kind": "ability",
     "cost": 4,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/hive-of-unchosen-names.svg",
+    "art": "assets/art/rewards/generated/hive-of-unchosen-names.webp",
     "role": "identity swarm",
     "tags": [
       "ability",
@@ -2331,7 +2331,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/witness-under-skin.svg",
+    "art": "assets/art/rewards/generated/witness-under-skin.webp",
     "role": "memory carrier",
     "tags": [
       "unit",
@@ -2364,7 +2364,7 @@
     "kind": "ability",
     "cost": 5,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/gene-choir-bloom.svg",
+    "art": "assets/art/rewards/generated/gene-choir-bloom.webp",
     "role": "swarm escalation",
     "tags": [
       "ability",
@@ -2388,7 +2388,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/synapse-maw.svg",
+    "art": "assets/art/rewards/generated/synapse-maw.webp",
     "role": "predatory anchor",
     "tags": [
       "unit",
@@ -2419,7 +2419,7 @@
     "kind": "ability",
     "cost": 6,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/eclipse-broodwake.svg",
+    "art": "assets/art/rewards/generated/eclipse-broodwake.webp",
     "role": "board inversion",
     "tags": [
       "ability",
@@ -2450,7 +2450,7 @@
     "kind": "unit",
     "cost": 6,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/matron-of-parallel-flesh.svg",
+    "art": "assets/art/rewards/generated/matron-of-parallel-flesh.webp",
     "role": "swarm monarch",
     "tags": [
       "unit",
@@ -2483,7 +2483,7 @@
     "kind": "ability",
     "cost": 6,
     "artKey": "spore",
-    "art": "assets/art/rewards/generated/the-colony-remembers-you.svg",
+    "art": "assets/art/rewards/generated/the-colony-remembers-you.webp",
     "role": "ancestral recursion",
     "tags": [
       "ability",
@@ -2515,7 +2515,7 @@
     "kind": "ability",
     "cost": 7,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/omniphage-gospel.svg",
+    "art": "assets/art/rewards/generated/omniphage-gospel.webp",
     "role": "total debilitation",
     "tags": [
       "ability",
@@ -2544,7 +2544,7 @@
     "kind": "unit",
     "cost": 8,
     "artKey": "broodmind",
-    "art": "assets/art/rewards/generated/worldseed-of-the-wound.svg",
+    "art": "assets/art/rewards/generated/worldseed-of-the-wound.webp",
     "role": "living apocalypse",
     "tags": [
       "unit",
@@ -2577,7 +2577,7 @@
     "kind": "unit",
     "cost": 2,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/redline-acolyte.svg",
+    "art": "assets/art/rewards/generated/redline-acolyte.webp",
     "role": "overclock novice",
     "tags": [
       "unit",
@@ -2603,7 +2603,7 @@
     "kind": "ability",
     "cost": 2,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/vector-afterburn.svg",
+    "art": "assets/art/rewards/generated/vector-afterburn.webp",
     "role": "tempo burst",
     "tags": [
       "ability",
@@ -2625,7 +2625,7 @@
     "kind": "ability",
     "cost": 3,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/phase-hook.svg",
+    "art": "assets/art/rewards/generated/phase-hook.webp",
     "role": "lane thief",
     "tags": [
       "ability",
@@ -2653,7 +2653,7 @@
     "kind": "unit",
     "cost": 3,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/ion-petitioner.svg",
+    "art": "assets/art/rewards/generated/ion-petitioner.webp",
     "role": "fast body",
     "tags": [
       "unit",
@@ -2680,7 +2680,7 @@
     "kind": "ability",
     "cost": 3,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/capacitor-hymn.svg",
+    "art": "assets/art/rewards/generated/capacitor-hymn.webp",
     "role": "charge song",
     "tags": [
       "ability",
@@ -2709,7 +2709,7 @@
     "kind": "unit",
     "cost": 4,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/blackout-cutter.svg",
+    "art": "assets/art/rewards/generated/blackout-cutter.webp",
     "role": "surgical raider",
     "tags": [
       "unit",
@@ -2736,7 +2736,7 @@
     "kind": "ability",
     "cost": 4,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/contraband-star.svg",
+    "art": "assets/art/rewards/generated/contraband-star.webp",
     "role": "risky fuel",
     "tags": [
       "ability",
@@ -2764,7 +2764,7 @@
     "kind": "unit",
     "cost": 4,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/drift-saboteur.svg",
+    "art": "assets/art/rewards/generated/drift-saboteur.webp",
     "role": "tempo jammer",
     "tags": [
       "unit",
@@ -2788,7 +2788,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/burnout-escort.svg",
+    "art": "assets/art/rewards/generated/burnout-escort.webp",
     "role": "wide closer",
     "tags": [
       "unit",
@@ -2815,7 +2815,7 @@
     "kind": "unit",
     "cost": 4,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/throttle-saint.svg",
+    "art": "assets/art/rewards/generated/throttle-saint.webp",
     "role": "reckless engine",
     "tags": [
       "unit",
@@ -2841,7 +2841,7 @@
     "kind": "ability",
     "cost": 5,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/event-horizon-pirouette.svg",
+    "art": "assets/art/rewards/generated/event-horizon-pirouette.webp",
     "role": "precision breach",
     "tags": [
       "ability",
@@ -2870,7 +2870,7 @@
     "kind": "unit",
     "cost": 5,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/voidwake-smuggler.svg",
+    "art": "assets/art/rewards/generated/voidwake-smuggler.webp",
     "role": "illegal tempo",
     "tags": [
       "unit",
@@ -2900,7 +2900,7 @@
     "kind": "ability",
     "cost": 5,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/ballistic-penance.svg",
+    "art": "assets/art/rewards/generated/ballistic-penance.webp",
     "role": "overclock prayer",
     "tags": [
       "ability",
@@ -2929,7 +2929,7 @@
     "kind": "unit",
     "cost": 6,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/neon-heresy.svg",
+    "art": "assets/art/rewards/generated/neon-heresy.webp",
     "role": "volatile finisher",
     "tags": [
       "unit",
@@ -2956,7 +2956,7 @@
     "kind": "ability",
     "cost": 6,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/run-the-impossible-line.svg",
+    "art": "assets/art/rewards/generated/run-the-impossible-line.webp",
     "role": "turn inversion",
     "tags": [
       "ability",
@@ -2983,7 +2983,7 @@
     "kind": "ability",
     "cost": 6,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/redline-without-brakes.svg",
+    "art": "assets/art/rewards/generated/redline-without-brakes.webp",
     "role": "maximum overclock",
     "tags": [
       "ability",
@@ -3011,7 +3011,7 @@
     "kind": "unit",
     "cost": 7,
     "artKey": "corsair",
-    "art": "assets/art/rewards/generated/captain-of-the-unmade-route.svg",
+    "art": "assets/art/rewards/generated/captain-of-the-unmade-route.webp",
     "role": "route breaker",
     "tags": [
       "unit",
@@ -3043,7 +3043,7 @@
     "kind": "ability",
     "cost": 8,
     "artKey": "runner",
-    "art": "assets/art/rewards/generated/the-jump-that-should-kill.svg",
+    "art": "assets/art/rewards/generated/the-jump-that-should-kill.webp",
     "role": "all-in miracle",
     "tags": [
       "ability",
