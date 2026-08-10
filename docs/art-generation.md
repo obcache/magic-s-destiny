@@ -1,5 +1,7 @@
 # Reward Card Art Generation
 
+For the full card/content workflow, including data entry, modifier passives, image-generation prompts, IP checks, and validation, start with `docs/card-generation-workflow.md`.
+
 The 54 reward-card images in `public/assets/art/rewards/` were created with the built-in image generation tool. Every card has a distinct `512x768` WebP asset named after its card ID:
 
 ```text
@@ -7,6 +9,15 @@ The 54 reward-card images in `public/assets/art/rewards/` were created with the 
 ```
 
 Each generation used the card name plus an original visual interpretation of its role and rules text from `data/reward-cards.json`. All prompts required portrait card art, one dominant focal subject, no border, no text, no logos, no watermark, and fully original character, creature, equipment, and architecture designs.
+
+Newer reward cards and passive class modifiers may still reference legacy SVG placeholders under:
+
+```text
+public/assets/art/rewards/generated/*.svg
+public/assets/art/modifiers/*.svg
+```
+
+Those SVGs are not considered final playable artwork. Do not create or regenerate deterministic SVG placeholders for new cards. If a card does not have properly generated artwork based on the card name, mechanics, class identity, and IP guardrails, treat the card as art-incomplete rather than masking the gap with placeholder art.
 
 ## Starforged Prompt
 

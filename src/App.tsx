@@ -117,6 +117,7 @@ const gameplaySoundtrackVolumeKey = 'vector-parallax-gameplay-soundtrack-volume'
 const gameplayTipsPreferencePrefix = 'vector-parallax-gameplay-tips-hidden';
 const secondChancePrefix = 'vector-parallax-recast-fate';
 const lastClassPreferenceKey = 'vector-parallax-last-class';
+const introSkipCookieName = 'vector_parallax_skip_intro';
 const secondChanceDurationMs = 30 * 60 * 1000;
 const minimumSoundtrackSegmentMs = 30000;
 const minimumSoundtrackSegmentRatio = 0.9;
@@ -463,6 +464,20 @@ function enemyStepTone(cardId?: string): EnemyActionStep['tone'] {
   return 'neutral';
 }
 
+function readIntroSkipPreference() {
+  if (typeof document === 'undefined') return false;
+  return document.cookie
+    .split(';')
+    .map((entry) => entry.trim())
+    .some((entry) => entry === `${introSkipCookieName}=1`);
+}
+
+function writeIntroSkipPreference(skip: boolean) {
+  if (typeof document === 'undefined') return;
+  const maxAge = skip ? 60 * 60 * 24 * 365 : 0;
+  document.cookie = `${introSkipCookieName}=${skip ? '1' : ''}; path=/; max-age=${maxAge}; SameSite=Lax`;
+}
+
 export default function App() {
   const playerId = useMemo(getOrCreatePlayerId, []);
   const guestPilotName = useMemo(() => `Guest ${playerId.slice(-4).toUpperCase()}`, [playerId]);
@@ -470,7 +485,8 @@ export default function App() {
   const [screen, setScreenState] = useState<AppScreen>(() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get('screen');
-    return requested === 'launch' || requested === 'lore' || requested === 'codex' || requested === 'leaderboards' ? requested : 'landing';
+    if (requested === 'launch' || requested === 'lore' || requested === 'codex' || requested === 'leaderboards') return requested;
+    return readIntroSkipPreference() ? 'launch' : 'landing';
   });
   const [selectedClass, setSelectedClass] = useState<ClassId>(storedClassPreference);
   const [enemyClass, setEnemyClass] = useState<ClassId>('broodmind');
@@ -487,6 +503,7 @@ export default function App() {
   const reportedMatches = useRef(new Set<string>());
   const enemyActionIdRef = useRef(0);
   const lastSyncedClassRef = useRef<ClassId | null>(null);
+  const restoredClassForUserRef = useRef<string | null>(null);
   const latest = useRef<SnapshotRef>({
     phase: 'setup',
     queueStatus,
@@ -527,13 +544,21 @@ export default function App() {
   }, [secondChanceKey]);
 
   useEffect(() => {
+    const userId = account.profile?.user.id;
+    if (!userId) {
+      restoredClassForUserRef.current = null;
+      lastSyncedClassRef.current = null;
+      return;
+    }
+    if (restoredClassForUserRef.current === userId) return;
+    restoredClassForUserRef.current = userId;
     const lastClassId = account.profile?.user.lastClassId;
     if (!lastClassId || lastClassId === selectedClass) return;
     const fallbackOpponent = randomEnemyClass(lastClassId);
     setSelectedClass(lastClassId);
     setEnemyClass((current) => (current === lastClassId ? fallbackOpponent : current));
     setOpponentChoice((current) => (current === lastClassId ? fallbackOpponent : current));
-  }, [account.profile?.user.id, account.profile?.user.lastClassId]);
+  }, [account.profile?.user.id, account.profile?.user.lastClassId, selectedClass]);
 
   useEffect(() => {
     localStorage.setItem(lastClassPreferenceKey, selectedClass);
@@ -1122,9 +1147,11 @@ export default function App() {
           onBeginMatch={() => {
             void leavePvpSession();
             setPvpSession(null);
-            setGame(null);
             setRewardNotice(null);
             setEnemyActionSteps([]);
+            const nextOpponent = opponentChoice === 'random' ? randomEnemyClass(selectedClass) : enemyClass;
+            setEnemyClass(nextOpponent);
+            startPractice(selectedClass, nextOpponent, opponentChoice === 'random' ? 'Randomized Parallax Echo' : 'Parallax Echo');
           }}
           rewardNotice={rewardNotice}
           onOpenInventory={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'inventory', classId, itemId })}
@@ -1316,6 +1343,7 @@ function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
   const [muted, setMuted] = useState(() => localStorage.getItem(audioPreferenceKey) === 'muted');
   const [volume, setVolume] = useState(0.72);
   const [showSoundPrompt, setShowSoundPrompt] = useState(false);
+  const [showLaunchPrompt, setShowLaunchPrompt] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioPrimed = useRef(false);
   const activeSection = introSections[activeIndex];
@@ -1412,6 +1440,12 @@ function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
     if (audioRef.current) audioRef.current.muted = true;
   }
 
+  function chooseIntroPreference(skipIntro: boolean) {
+    writeIntroSkipPreference(skipIntro);
+    setShowLaunchPrompt(false);
+    onLaunch();
+  }
+
   return (
     <main className="landing-experience">
       {introSections.map((section, index) => (
@@ -1493,9 +1527,28 @@ function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
           </div>
         </div>
       </section>
-      <button type="button" className="skip-launch-button" onClick={onLaunch}>
-        Skip to Launch
+      <button type="button" className="skip-launch-button" onClick={() => setShowLaunchPrompt(true)}>
+        Launch
       </button>
+      {showLaunchPrompt ? (
+        <div className="intro-preference-backdrop" role="presentation">
+          <section className="intro-preference-modal" role="dialog" aria-modal="true" aria-labelledby="intro-preference-title">
+            <p className="eyebrow">Launch preference</p>
+            <h2 id="intro-preference-title">Skip the intro next time?</h2>
+            <p>The cinematic will remain available from the Intro button on the launch screen.</p>
+            <div className="intro-choice-pill" aria-label="Intro preference choices">
+              <button type="button" className="intro-choice yes" onClick={() => chooseIntroPreference(true)} aria-label="Yes, skip the intro next time">
+                <span className="material-symbols-outlined" aria-hidden="true">check</span>
+                <strong>Yes</strong>
+              </button>
+              <button type="button" className="intro-choice no" onClick={() => chooseIntroPreference(false)} aria-label="No, keep showing the intro">
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
+                <strong>No</strong>
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }
@@ -1815,7 +1868,7 @@ function GameBoard({
         <div className="play-again-popover" role="status" aria-live="polite">
           <p className="eyebrow">Match complete</p>
           <strong>{game.winner === 'player' ? 'Victory secured' : 'Parallax echo prevailed'}</strong>
-          <span>Return to match setup to begin another engagement.</span>
+          <span>Begin another engagement with the current setup.</span>
           <button type="button" className="primary-action" onClick={onBeginMatch}>
             Begin Match
           </button>
