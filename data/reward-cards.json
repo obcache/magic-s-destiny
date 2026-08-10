@@ -1568,7 +1568,7 @@
     "kind": "unit",
     "cost": 2,
     "artKey": "starforged",
-    "art": "assets/art/rewards/generated/prism-initiate.svg",
+    "art": "assets/art/rewards/generated/prism-initiate.webp",
     "role": "shield learner",
     "tags": [
       "unit",
@@ -1598,7 +1598,7 @@
     "kind": "unit",
     "cost": 3,
     "artKey": "gravity",
-    "art": "assets/art/rewards/generated/gravitic-cantor.svg",
+    "art": "assets/art/rewards/generated/gravitic-cantor.webp",
     "role": "tempo singer",
     "tags": [
       "unit",
@@ -1623,7 +1623,7 @@
     "kind": "ability",
     "cost": 3,
     "artKey": "aegis",
-    "art": "assets/art/rewards/generated/halo-realignment.svg",
+    "art": "assets/art/rewards/generated/halo-realignment.webp",
     "role": "recovery line",
     "tags": [
       "ability",
@@ -1651,7 +1651,7 @@
     "kind": "unit",
     "cost": 3,
     "artKey": "starforged",
-    "art": "assets/art/rewards/generated/lattice-page.svg",
+    "art": "assets/art/rewards/generated/lattice-page.webp",
     "role": "formation student",
     "tags": [
       "unit",
