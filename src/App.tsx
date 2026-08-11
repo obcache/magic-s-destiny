@@ -30,7 +30,7 @@ import {
   type SoundtrackSegment,
   type SoundtrackTrack,
 } from './game/soundtrack';
-import { DropRevealModal, FullCardPreview, cardForPreview } from './game/CardPreview';
+import { FullCardPreview, FullItemPreview, cardForPreview } from './game/CardPreview';
 import type { CardDefinition, CardRarity, ClassId, CombatantState, GameState, HandCard, Side, UnitInstance } from './game/types';
 
 type QueueStatus = 'idle' | 'searching' | 'queued' | 'matched' | 'error';
@@ -939,7 +939,7 @@ export default function App() {
   }
 
   if (screen === 'lore' && !game) {
-    return <LoreBookScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} />;
+    return <LoreBookScreen onLaunch={() => setScreen('launch')} />;
   }
 
   if (screen === 'codex' && !game) {
@@ -1160,9 +1160,7 @@ export default function App() {
             startPractice(selectedClass, nextOpponent, opponentChoice === 'random' ? 'Randomized Parallax Echo' : 'Parallax Echo');
           }}
           rewardNotice={rewardNotice}
-          onOpenInventory={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'inventory', classId, itemId })}
           onOpenDeckBuilder={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'decks', classId, itemId })}
-          onDismissReward={() => setRewardNotice(null)}
           enemyActionSteps={enemyActionSteps}
           pvpClockRemainingMs={pvpClockRemainingMs}
           instructionPreferenceKey={`${gameplayTipsPreferencePrefix}:${account.profile?.user.id ?? 'guest'}`}
@@ -1561,15 +1559,12 @@ function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
   );
 }
 
-function LoreBookScreen({ onLaunch, onLanding }: { onLaunch: () => void; onLanding: () => void }) {
+function LoreBookScreen({ onLaunch }: { onLaunch: () => void }) {
   return (
     <main className="lore-page">
       <nav className="lore-page-actions" aria-label="Lore navigation">
-        <button type="button" className="secondary-action" onClick={onLanding}>
-          Intro
-        </button>
-        <button type="button" className="primary-action" onClick={onLaunch}>
-          Launch
+        <button type="button" className="lore-home-button" onClick={onLaunch} aria-label="Return to launch">
+          <span className="material-symbols-outlined" aria-hidden="true">home</span>
         </button>
       </nav>
       <header className="lore-hero">
@@ -1616,9 +1611,7 @@ interface GameBoardProps {
   onRestart: () => void;
   onBeginMatch: () => void;
   rewardNotice: RewardNotice | null;
-  onOpenInventory: (classId: ClassId, itemId?: string) => void;
   onOpenDeckBuilder: (classId: ClassId, itemId?: string) => void;
-  onDismissReward: () => void;
   enemyActionSteps: EnemyActionStep[];
   pvpClockRemainingMs: number | null;
   instructionPreferenceKey: string;
@@ -1639,9 +1632,7 @@ function GameBoard({
   onRestart,
   onBeginMatch,
   rewardNotice,
-  onOpenInventory,
   onOpenDeckBuilder,
-  onDismissReward,
   enemyActionSteps,
   pvpClockRemainingMs,
   instructionPreferenceKey,
@@ -1831,24 +1822,6 @@ function GameBoard({
               </section>
             )}
           </div>
-          {rewardNotice?.inventoryClassId ? (
-            <button
-              type="button"
-              className="match-reward-card actionable"
-              aria-live="polite"
-              onClick={() => onOpenInventory(rewardNotice.inventoryClassId!, rewardNotice.itemId)}
-            >
-              <p className="eyebrow">Drop recovered / open inventory</p>
-              <strong>{rewardNotice.title}</strong>
-              <span>{rewardNotice.detail}</span>
-            </button>
-          ) : rewardNotice ? (
-            <section className="match-reward-card" aria-live="polite">
-              <p className="eyebrow">Match recovery</p>
-              <strong>{rewardNotice.title}</strong>
-              <span>{rewardNotice.detail}</span>
-            </section>
-          ) : null}
         </aside>
       </div>
 
@@ -1882,22 +1855,31 @@ function GameBoard({
           <p className="eyebrow">Match complete</p>
           <strong>{game.winner === 'player' ? 'Victory secured' : 'Parallax echo prevailed'}</strong>
           <span>Begin another engagement with the current setup.</span>
-          <button type="button" className="primary-action" onClick={onBeginMatch}>
-            Begin Match
-          </button>
+          {rewardNotice ? (
+            <section className={`end-match-reward ${rewardNotice.rarity ?? ''}`} aria-label="Match reward">
+              <header>
+                <strong>{rewardNotice.rarity ? `Received ${rewardNotice.rarity} drop` : rewardNotice.title}</strong>
+                <span>{rewardNotice.source ? `Source: ${rewardNotice.source}` : 'Match result'}</span>
+              </header>
+              {rewardItem ? <FullItemPreview item={rewardItem} className="end-match-reward-preview" /> : null}
+              <p>{rewardNotice.detail}</p>
+            </section>
+          ) : null}
+          <div className="play-again-actions">
+            <button type="button" className="primary-action" onClick={onBeginMatch}>
+              Begin Match
+            </button>
+            {rewardNotice?.inventoryClassId ? (
+              <button
+                type="button"
+                className="primary-action deck-action"
+                onClick={() => onOpenDeckBuilder(rewardNotice.inventoryClassId!, rewardNotice.itemId)}
+              >
+                Deck
+              </button>
+            ) : null}
+          </div>
         </div>
-      ) : null}
-      {rewardNotice?.inventoryClassId && rewardNotice.rarity && rewardItem ? (
-        <DropRevealModal
-          item={rewardItem}
-          rarity={rewardNotice.rarity}
-          source={rewardNotice.source ?? 'Match reward'}
-          onViewDeckBuilder={() => {
-            onOpenDeckBuilder(rewardNotice.inventoryClassId!, rewardNotice.itemId);
-            onDismissReward();
-          }}
-          onDismiss={onDismissReward}
-        />
       ) : null}
     </section>
   );

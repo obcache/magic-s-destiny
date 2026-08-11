@@ -91,9 +91,12 @@ const beginMatchPopoverButton = page.locator('.play-again-popover').getByRole('b
 await beginMatchPopoverButton.waitFor();
 await page.screenshot({ path: path.join(outDir, 'play-again-popover.png'), fullPage: false });
 await beginMatchPopoverButton.click();
-await page.waitForSelector('.launch-screen');
+await page.waitForFunction(() => {
+  const parsed = JSON.parse(window.render_game_to_text?.() ?? '{}');
+  return parsed.phase === 'playing' && !parsed.game?.winner;
+});
 
 if (errors.length > 0) throw new Error(`Browser errors: ${errors.join(' | ')}`);
 await browser.close();
 
-console.log(JSON.stringify({ ok: true, winner: snapshot.game.winner, returnedToLaunch: true }, null, 2));
+console.log(JSON.stringify({ ok: true, winner: snapshot.game.winner, restartedPlaying: true }, null, 2));

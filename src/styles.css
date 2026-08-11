@@ -526,6 +526,37 @@ button {
   padding-right: 199px;
 }
 
+.lore-page-actions {
+  left: clamp(14px, 3vw, 34px);
+  width: auto;
+  transform: none;
+}
+
+.lore-home-button {
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(204, 232, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(5, 9, 23, 0.76);
+  color: #ffffff;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+}
+
+.lore-home-button:hover,
+.lore-home-button:focus-visible {
+  border-color: var(--cyan);
+  outline: none;
+  box-shadow: 0 0 24px rgba(97, 239, 255, 0.18);
+}
+
+.lore-home-button .material-symbols-outlined {
+  font-size: 1.45rem;
+}
+
 .launch-nav .link-action {
   min-height: 60px;
 }
@@ -701,17 +732,18 @@ button {
   font-weight: 750;
 }
 
-.codex-page,
-.leaderboard-page {
-  padding-top: 88px;
-}
-
 .codex-shell,
 .public-leaderboard-shell {
   width: min(1320px, 100%);
   margin: 0 auto;
   display: grid;
   gap: 16px;
+  padding: 18px;
+  border: 1px solid rgba(204, 232, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(7, 11, 27, 0.78);
+  box-shadow: 0 24px 82px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
 }
 
 .codex-filters {
@@ -737,6 +769,11 @@ button {
   overflow-x: hidden;
   isolation: isolate;
   padding: clamp(14px, 2vw, 26px);
+}
+
+.app-shell.codex-page,
+.app-shell.leaderboard-page {
+  padding: 96px clamp(14px, 2vw, 26px) clamp(14px, 2vw, 26px);
 }
 
 .app-shell::before {
@@ -2573,10 +2610,12 @@ select:focus {
   z-index: 35;
   left: 50%;
   top: 50%;
-  width: min(360px, calc(100vw - 34px));
+  width: min(520px, calc(100vw - 34px));
+  max-height: calc(100dvh - 34px);
   display: grid;
   gap: 10px;
   padding: 18px;
+  overflow-y: auto;
   border: 1px solid rgba(255, 211, 110, 0.48);
   border-radius: 10px;
   background: rgba(7, 11, 27, 0.94);
@@ -2594,6 +2633,81 @@ select:focus {
   color: var(--soft);
   font-size: 0.88rem;
   line-height: 1.35;
+}
+
+.end-match-reward {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px solid rgba(204, 232, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(3, 7, 18, 0.54);
+}
+
+.end-match-reward.rare {
+  border-color: rgba(89, 169, 255, 0.5);
+}
+
+.end-match-reward.legendary {
+  border-color: rgba(171, 124, 255, 0.62);
+}
+
+.end-match-reward.exotic {
+  border-color: rgba(255, 211, 110, 0.7);
+}
+
+.end-match-reward header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+}
+
+.end-match-reward header strong,
+.end-match-reward header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  font-weight: 1000;
+  text-transform: uppercase;
+}
+
+.end-match-reward header strong {
+  color: var(--gold);
+}
+
+.end-match-reward header span {
+  color: var(--soft);
+}
+
+.end-match-reward p {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.end-match-reward-preview {
+  width: min(265px, 100%);
+  justify-self: center;
+}
+
+.play-again-actions {
+  display: grid;
+  grid-template-columns: 1fr 0.72fr;
+  gap: 8px;
+}
+
+.play-again-actions .primary-action:only-child {
+  grid-column: 1 / -1;
+}
+
+.deck-action {
+  background: linear-gradient(135deg, rgba(97, 239, 255, 0.18), rgba(171, 124, 255, 0.42));
+  color: #ffffff;
 }
 
 .account-dock {
@@ -4407,6 +4521,13 @@ select:focus {
     padding-right: 0;
   }
 
+  .lore-page-actions {
+    left: 10px;
+    width: auto;
+    flex-wrap: nowrap;
+    transform: none;
+  }
+
   .launch-nav .link-action,
   .launch-nav-tagline {
     min-height: 44px;
@@ -4425,6 +4546,11 @@ select:focus {
 
   .lore-page {
     padding-top: 96px;
+  }
+
+  .app-shell.codex-page,
+  .app-shell.leaderboard-page {
+    padding-top: 118px;
   }
 
   .setup-grid,
