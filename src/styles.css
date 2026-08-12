@@ -1405,7 +1405,7 @@ select:focus {
 
 .opponent-button-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 64px;
   gap: 10px;
 }
 
@@ -1448,6 +1448,13 @@ select:focus {
   text-align: left;
 }
 
+.opponent-choice.random {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  min-height: 64px;
+  padding: 7px;
+}
+
 .opponent-choice:hover,
 .opponent-choice:focus-visible,
 .opponent-choice.selected {
@@ -1464,6 +1471,13 @@ select:focus {
   border-radius: 6px;
   object-fit: cover;
   font-size: 1.5rem;
+}
+
+.opponent-choice.random .random-opponent-art {
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  font-size: 2rem;
 }
 
 .opponent-choice span:not(.random-opponent-art) {
@@ -1715,7 +1729,8 @@ select:focus {
 .enemy-reveal-grid > .card-hover-anchor,
 .deck-thumb-grid > .card-hover-anchor,
 .available-card-grid > .card-hover-anchor,
-.inventory-grid > .card-hover-anchor {
+.inventory-grid > .card-hover-anchor,
+.quest-reward-cards > .card-hover-anchor {
   height: 100%;
 }
 
@@ -3563,7 +3578,7 @@ select:focus {
 
 .modifier-forge-panel {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
 }
@@ -3631,7 +3646,7 @@ select:focus {
   transform: translateY(-1px);
 }
 
-.available-modifier:disabled {
+.available-modifier[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.44;
 }
@@ -3691,16 +3706,6 @@ select:focus {
 .modifier-item.exotic {
   border-color: #ffd447;
   background: linear-gradient(145deg, rgba(229, 173, 24, 0.42), rgba(43, 28, 4, 0.92));
-}
-
-.compact-preview {
-  position: static;
-  max-height: 380px;
-  overflow-y: auto;
-}
-
-.compact-preview .deck-preview-art {
-  aspect-ratio: 2 / 1.72;
 }
 
 .passive-mark {
@@ -4246,6 +4251,97 @@ select:focus {
   color: var(--soft);
   font-size: 0.75rem;
   font-weight: 900;
+}
+
+.quest-reward-summary-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 4, 13, 0.54);
+  backdrop-filter: blur(5px);
+}
+
+.quest-reward-summary {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 36px);
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 211, 110, 0.48);
+  border-radius: 10px;
+  background: rgba(7, 11, 27, 0.96);
+  box-shadow: 0 30px 92px rgba(0, 0, 0, 0.62), 0 0 44px rgba(255, 211, 110, 0.14);
+  text-align: center;
+}
+
+.quest-reward-summary h2 {
+  margin: 0;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+
+.quest-reward-source,
+.quest-reward-detail {
+  color: var(--soft);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.quest-reward-preview-grid {
+  display: grid;
+  justify-content: center;
+  gap: 12px;
+}
+
+.quest-reward-preview-grid.multiple {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.quest-reward-preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(204, 232, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(3, 7, 18, 0.54);
+}
+
+.quest-reward-preview.rare {
+  border-color: rgba(89, 169, 255, 0.5);
+}
+
+.quest-reward-preview.legendary {
+  border-color: rgba(171, 124, 255, 0.62);
+}
+
+.quest-reward-preview.exotic {
+  border-color: rgba(255, 211, 110, 0.7);
+}
+
+.quest-reward-preview header {
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 1000;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.quest-reward-full-card {
+  width: min(270px, 100%);
+  justify-self: center;
+}
+
+.quest-reward-actions {
+  display: grid;
+  grid-template-columns: 0.72fr 1fr;
+  gap: 8px;
+}
+
+.quest-reward-actions .primary-action:only-child {
+  grid-column: 1 / -1;
 }
 
 .profile-codex-grid {

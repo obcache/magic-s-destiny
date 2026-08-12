@@ -57,6 +57,27 @@ export function CardHoverPreview({
   );
 }
 
+export function ItemHoverPreview({
+  item,
+  children,
+  disabled = false,
+}: {
+  item?: PreviewItem | null;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  if (!item || disabled) return <>{children}</>;
+
+  return (
+    <span className="card-hover-anchor">
+      {children}
+      <span className="global-card-hover-preview" aria-hidden="true">
+        <FullItemPreview item={item} />
+      </span>
+    </span>
+  );
+}
+
 export function FullModifierPreview({ modifier, className = '' }: { modifier: ModifierDefinition; className?: string }) {
   return (
     <aside className={`deck-card-preview full-card-preview modifier-preview ${modifier.rarity} ${modifier.kind} ${className}`} aria-label={`${modifier.name} modifier preview`}>

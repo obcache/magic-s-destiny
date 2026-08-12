@@ -420,8 +420,8 @@ function writeSecondChancePenalty(key: string, penalty: number) {
   );
 }
 
-function randomEnemyClass(playerClass: ClassId): ClassId {
-  const options = classes.map((classDef) => classDef.id).filter((classId) => classId !== playerClass);
+function randomEnemyClass(_playerClass: ClassId): ClassId {
+  const options = classes.map((classDef) => classDef.id);
   return options[Math.floor(Math.random() * options.length)];
 }
 
@@ -557,10 +557,7 @@ export default function App() {
     restoredClassForUserRef.current = userId;
     const lastClassId = account.profile?.user.lastClassId;
     if (!lastClassId || lastClassId === selectedClass) return;
-    const fallbackOpponent = randomEnemyClass(lastClassId);
     setSelectedClass(lastClassId);
-    setEnemyClass((current) => (current === lastClassId ? fallbackOpponent : current));
-    setOpponentChoice((current) => (current === lastClassId ? fallbackOpponent : current));
   }, [account.profile?.user.id, account.profile?.user.lastClassId, selectedClass]);
 
   useEffect(() => {
@@ -569,16 +566,6 @@ export default function App() {
     lastSyncedClassRef.current = selectedClass;
     void account.updateLastClass(selectedClass);
   }, [account.profile?.user.id, account.profile?.user.lastClassId, selectedClass]);
-
-  useEffect(() => {
-    if (opponentChoice !== 'random' && opponentChoice === selectedClass) {
-      const nextEnemy = randomEnemyClass(selectedClass);
-      setEnemyClass(nextEnemy);
-      setOpponentChoice(nextEnemy);
-    } else if (enemyClass === selectedClass) {
-      setEnemyClass(randomEnemyClass(selectedClass));
-    }
-  }, [enemyClass, opponentChoice, selectedClass]);
 
   useEffect(() => {
     latest.current = {
@@ -926,7 +913,7 @@ export default function App() {
   const activeClass = classById[selectedClass];
   const activeOpponentClass = classById[enemyClass];
   const configuredOpponentClass = opponentChoice === 'random' ? null : classById[opponentChoice];
-  const opponentOptions = classes.filter((classDef) => classDef.id !== selectedClass);
+  const opponentOptions = classes;
   const activePilotName = account.profile?.user.displayName ?? guestPilotName;
   const isSignedIn = Boolean(account.profile);
   const pvpClockRemainingMs =
@@ -1078,12 +1065,8 @@ export default function App() {
                       </span>
                     </button>
                   ))}
-                  <button type="button" className={`opponent-choice random ${opponentChoice === 'random' ? 'selected' : ''}`} onClick={() => chooseOpponent('random')}>
+                  <button type="button" className={`opponent-choice random ${opponentChoice === 'random' ? 'selected' : ''}`} onClick={() => chooseOpponent('random')} aria-label="Random opponent">
                     <span className="random-opponent-art">?</span>
-                    <span>
-                      <small>Opponent</small>
-                      <strong>Random</strong>
-                    </span>
                   </button>
                 </div>
               </section>

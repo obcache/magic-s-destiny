@@ -11,7 +11,7 @@ interface ProfileResponse {
 
 interface QuestClaimResponse {
   reward: {
-    cards: Array<{ cardId: string; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' }>;
+    cards: Array<{ cardId: string; itemType?: 'card' | 'modifier'; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' }>;
     rankPoints: number;
   };
   profile: AccountProfile;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CardHoverPreview, DropRevealModal, FullCardPreview, FullModifierPreview, type PreviewItem } from '../game/CardPreview';
+import { CardHoverPreview, FullCardPreview, FullItemPreview, FullModifierPreview, ItemHoverPreview, type PreviewItem } from '../game/CardPreview';
 import { cardById, cards, classById, classes, modifierById, modifiers } from '../game/catalog';
 import type { CardDefinition, CardRarity, ClassId } from '../game/types';
 import type { LeaderboardRow, PlayerDeck, UserSettings } from './types';
@@ -8,6 +8,12 @@ import type { AccountController } from './useAccount';
 type ProfileTab = 'overview' | 'inventory' | 'decks' | 'quests' | 'lore' | 'codex' | 'leaderboards' | 'settings';
 type ClassScope = ClassId | 'convergence';
 type LeaderboardMetric = 'xp' | 'pve' | 'pvp';
+type ClaimedRewardPreview = {
+  item: PreviewItem;
+  rarity: Exclude<CardRarity, 'standard'>;
+  quantity: number;
+  itemId: string;
+};
 const newDeckValue = '__new_deck__';
 const profileAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 const allVectorsPortrait = profileAssetUrl('assets/art/all-vectors.svg');
@@ -666,7 +672,7 @@ function DeckPanel({
   const [editingCards, setEditingCards] = useState<string[]>(initialCards);
   const [editingModifiers, setEditingModifiers] = useState<string[]>(initialModifiers);
   const [previewCardId, setPreviewCardId] = useState(initialCards[0]);
-  const [previewModifierId, setPreviewModifierId] = useState(initialModifiers[0] ?? '');
+  const [previewModifierId, setPreviewModifierId] = useState('');
   const [selectedAvailableCardId, setSelectedAvailableCardId] = useState<string | null>(null);
   const requiredSize = classDecks.default.cardIds.length;
 
@@ -685,7 +691,7 @@ function DeckPanel({
     setSelectedDeckId(activeDeck?.id ?? newDeckValue);
     setDeckName(activeDeck?.name ?? 'Custom Loadout');
     setPreviewCardId(activeCards[0]);
-    setPreviewModifierId(activeModifiers[0] ?? '');
+    setPreviewModifierId('');
     setSelectedAvailableCardId(null);
   }, [profile.decks, selectedClass]);
 
@@ -699,7 +705,8 @@ function DeckPanel({
   const previewCard = cardById[previewCardId] ?? classCards[0];
   const classModifiers = modifiers.filter((modifier) => modifier.classId === selectedClass);
   const ownedModifiers = classModifiers.filter((modifier) => (inventoryCounts.get(modifier.id) ?? 0) > 0);
-  const previewModifier = modifierById[previewModifierId] ?? ownedModifiers[0] ?? classModifiers[0];
+  const previewModifier = previewModifierId ? modifierById[previewModifierId] : null;
+  const previewItem: PreviewItem = previewModifier ?? previewCard;
   const availableCards = classCards
     .map((card) => ({
       card,
@@ -714,6 +721,7 @@ function DeckPanel({
     if ((editingCounts.get(cardId) ?? 0) >= available) return;
     setSelectedAvailableCardId((current) => (current === cardId ? null : cardId));
     setPreviewCardId(cardId);
+    setPreviewModifierId('');
   }
 
   function loadDeck(deck: PlayerDeck | null) {
@@ -723,7 +731,7 @@ function DeckPanel({
     setEditingCards(cardIds);
     setEditingModifiers(normalizeModifierLoadout(deck?.modifierIds ?? []));
     setPreviewCardId(cardIds[0]);
-    setPreviewModifierId(deck?.modifierIds?.[0] ?? '');
+    setPreviewModifierId('');
     setSelectedAvailableCardId(null);
   }
 
@@ -768,6 +776,7 @@ function DeckPanel({
       return sortDeckCards(next);
     });
     setPreviewCardId(selectedAvailableCardId);
+    setPreviewModifierId('');
     setSelectedAvailableCardId(null);
   }
 
@@ -857,6 +866,7 @@ function DeckPanel({
             ) : (
               ownedModifiers.map((modifier) => {
                 const equipped = editingModifiers.includes(modifier.id);
+                const blocked = !equipped && editingModifiers.length >= 3;
                 return (
                   <button
                     type="button"
@@ -864,8 +874,12 @@ function DeckPanel({
                     key={modifier.id}
                     onMouseEnter={() => setPreviewModifierId(modifier.id)}
                     onFocus={() => setPreviewModifierId(modifier.id)}
-                    onClick={() => toggleModifier(modifier.id)}
-                    disabled={!equipped && editingModifiers.length >= 3}
+                    onClick={() => {
+                      setPreviewModifierId(modifier.id);
+                      if (blocked) return;
+                      toggleModifier(modifier.id);
+                    }}
+                    aria-disabled={blocked}
                   >
                     <img src={modifier.art} alt="" />
                     <strong>{modifier.name}</strong>
@@ -875,7 +889,6 @@ function DeckPanel({
               })
             )}
           </div>
-          {previewModifier ? <FullModifierPreview modifier={previewModifier} className="compact-preview" /> : null}
         </section>
         <div className="deck-forge-main">
           <section className={`active-deck-panel ${selectedAvailableCardId ? 'replace-mode' : ''}`}>
@@ -895,8 +908,14 @@ function DeckPanel({
                     type="button"
                     className={`deck-thumb ${card.kind} ${card.rarity} ${selectedAvailableCardId ? 'replace-target' : ''} ${previewCard.id === card.id ? 'inspected' : ''}`}
                     key={`${cardId}-${index}`}
-                    onMouseEnter={() => setPreviewCardId(card.id)}
-                    onFocus={() => setPreviewCardId(card.id)}
+                    onMouseEnter={() => {
+                      setPreviewCardId(card.id);
+                      setPreviewModifierId('');
+                    }}
+                    onFocus={() => {
+                      setPreviewCardId(card.id);
+                      setPreviewModifierId('');
+                    }}
                     onClick={() => replaceDeckCard(index)}
                     aria-label={`${selectedAvailableCardId ? 'Replace' : 'Inspect'} deck slot ${index + 1} ${card.name}`}
                   >
@@ -928,8 +947,14 @@ function DeckPanel({
                     type="button"
                     className={`available-card ${card.kind} ${card.rarity} ${selectedAvailableCardId === card.id ? 'selected' : ''} ${remaining <= 0 ? 'depleted' : ''}`}
                     key={card.id}
-                    onMouseEnter={() => setPreviewCardId(card.id)}
-                    onFocus={() => setPreviewCardId(card.id)}
+                    onMouseEnter={() => {
+                      setPreviewCardId(card.id);
+                      setPreviewModifierId('');
+                    }}
+                    onFocus={() => {
+                      setPreviewCardId(card.id);
+                      setPreviewModifierId('');
+                    }}
                     onClick={() => (remaining > 0 ? selectAvailableCard(card.id) : setPreviewCardId(card.id))}
                     aria-disabled={remaining <= 0}
                     aria-label={`Inspect ${card.name}`}
@@ -948,14 +973,16 @@ function DeckPanel({
             </div>
           </section>
         </div>
-        <CardInspection card={previewCard} />
+        <CardInspection item={previewItem} />
       </div>
     </section>
   );
 }
 
-function CardInspection({ card }: { card: CardDefinition }) {
-  return <FullCardPreview card={card} ariaLabel={`Inspecting ${card.name}`} />;
+function CardInspection({ item }: { item: PreviewItem }) {
+  return 'cost' in item
+    ? <FullCardPreview card={item} ariaLabel={`Inspecting ${item.name}`} />
+    : <FullModifierPreview modifier={item} className="deck-inspector-modifier" />;
 }
 
 function countCards(cardIds: string[]) {
@@ -1152,7 +1179,7 @@ function QuestPanel({
 }) {
   const quests = account.profile!.quests;
   const [claimMessage, setClaimMessage] = useState('');
-  const [claimReveal, setClaimReveal] = useState<{ item: PreviewItem; rarity: Exclude<CardRarity, 'standard'>; source: string; classId: ClassId; itemId: string } | null>(null);
+  const [claimReveal, setClaimReveal] = useState<{ rewards: ClaimedRewardPreview[]; source: string; classId: ClassId; rankPoints: number } | null>(null);
   const visibleQuests = classScope === 'convergence' ? quests : quests.filter((quest) => quest.classId === classScope);
 
   async function claim(questId: string, classId: ClassId) {
@@ -1160,18 +1187,26 @@ function QuestPanel({
       const reward = await account.claimQuest(questId, classId);
       const quest = quests.find((candidate) => candidate.id === questId && candidate.classId === classId);
       const cardNames = reward.cards
-        .map((card) => `${cardById[card.cardId]?.name ?? card.cardId} x${card.quantity}`)
+        .map((card) => `${cardById[card.cardId]?.name ?? modifierById[card.cardId]?.name ?? card.cardId} x${card.quantity}`)
         .join(' and ');
       setClaimMessage(`Recovered ${cardNames} and ${reward.rankPoints} rank points.`);
-      const firstReward = reward.cards[0];
-      const item = firstReward ? cardById[firstReward.cardId] ?? modifierById[firstReward.cardId] : null;
-      if (firstReward && item) {
-        setClaimReveal({
+      const rewards: ClaimedRewardPreview[] = [];
+      for (const claimedReward of reward.cards) {
+        const item: PreviewItem | undefined = cardById[claimedReward.cardId] ?? modifierById[claimedReward.cardId];
+        if (!item) continue;
+        rewards.push({
           item,
-          rarity: firstReward.rarity,
+          rarity: claimedReward.rarity,
+          quantity: claimedReward.quantity,
+          itemId: claimedReward.cardId,
+        });
+      }
+      if (rewards.length > 0) {
+        setClaimReveal({
+          rewards,
           source: quest?.name ?? 'Quest reward',
           classId,
-          itemId: firstReward.cardId,
+          rankPoints: reward.rankPoints,
         });
       }
     } catch {
@@ -1207,10 +1242,10 @@ function QuestPanel({
                         <span>{rewardCard?.name ?? rewardModifier?.name ?? reward.cardId} x{reward.quantity}<small>{reward.itemType === 'modifier' ? 'passive' : reward.rarity}</small></span>
                       </div>
                     );
-                    return rewardCard ? (
-                      <CardHoverPreview card={rewardCard} key={reward.cardId}>{content}</CardHoverPreview>
-                    ) : (
-                      <div key={reward.cardId}>{content}</div>
+                    return (
+                      <ItemHoverPreview item={rewardCard ?? rewardModifier} key={reward.cardId}>
+                        {content}
+                      </ItemHoverPreview>
                     );
                   })}
                 </div>
@@ -1224,17 +1259,57 @@ function QuestPanel({
         })}
       </div>
       {claimReveal ? (
-        <DropRevealModal
-          item={claimReveal.item}
-          rarity={claimReveal.rarity}
-          source={claimReveal.source}
-          onViewDeckBuilder={() => {
-            onOpenDeckBuilder(claimReveal.classId, claimReveal.itemId);
+        <QuestRewardSummary
+          reveal={claimReveal}
+          onOpenDeckBuilder={(itemId) => {
+            onOpenDeckBuilder(claimReveal.classId, itemId);
             setClaimReveal(null);
           }}
           onDismiss={() => setClaimReveal(null)}
         />
       ) : null}
     </section>
+  );
+}
+
+function QuestRewardSummary({
+  reveal,
+  onOpenDeckBuilder,
+  onDismiss,
+}: {
+  reveal: { rewards: ClaimedRewardPreview[]; source: string; classId: ClassId; rankPoints: number };
+  onOpenDeckBuilder: (itemId: string) => void;
+  onDismiss: () => void;
+}) {
+  const primaryReward = reveal.rewards[0];
+  return (
+    <div className="quest-reward-summary-backdrop" role="presentation">
+      <section className="quest-reward-summary" role="dialog" aria-modal="true" aria-label="Quest rewards recovered">
+        <p className="eyebrow">Quest complete</p>
+        <h2>Recovered patterns</h2>
+        <span className="quest-reward-source">Source: {reveal.source}</span>
+        <div className={`quest-reward-preview-grid ${reveal.rewards.length > 1 ? 'multiple' : ''}`}>
+          {reveal.rewards.map((reward) => (
+            <div className={`quest-reward-preview ${reward.rarity}`} key={reward.itemId}>
+              <header>
+                <strong>Received {reward.rarity} {reward.quantity > 1 ? `x${reward.quantity}` : ''}</strong>
+              </header>
+              <FullItemPreview item={reward.item} className="quest-reward-full-card" />
+            </div>
+          ))}
+        </div>
+        <p className="quest-reward-detail">+{reveal.rankPoints} rank points. Add recovered cards or passives from the deck forge.</p>
+        <div className="quest-reward-actions">
+          {primaryReward ? (
+            <button type="button" className="primary-action deck-action" onClick={() => onOpenDeckBuilder(primaryReward.itemId)}>
+              Deck
+            </button>
+          ) : null}
+          <button type="button" className="primary-action" onClick={onDismiss}>
+            Done
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
