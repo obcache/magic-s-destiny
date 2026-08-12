@@ -1625,6 +1625,7 @@ function GameBoard({
 }: GameBoardProps) {
   const [replacementCardId, setReplacementCardId] = useState<string | null>(null);
   const [hoveredBattleCardId, setHoveredBattleCardId] = useState<string | null>(null);
+  const [selectedHandCardId, setSelectedHandCardId] = useState<string | null>(null);
   const [instructionsHidden, setInstructionsHidden] = useState(() => {
     const stored = localStorage.getItem(instructionPreferenceKey);
     return stored === null ? !helpMode : stored === 'true';
@@ -1651,6 +1652,12 @@ function GameBoard({
     setInstructionsHidden(stored === null ? !helpMode : stored === 'true');
   }, [helpMode, instructionPreferenceKey]);
 
+  useEffect(() => {
+    if (!selectedHandCardId) return;
+    const stillInHand = game.player.hand.some((card) => card.instanceId === selectedHandCardId);
+    if (!stillInHand || game.turn !== 'player' || game.winner) setSelectedHandCardId(null);
+  }, [game, selectedHandCardId]);
+
   function setInstructionVisibility(hidden: boolean) {
     setInstructionsHidden(hidden);
     localStorage.setItem(instructionPreferenceKey, hidden ? 'true' : 'false');
@@ -1666,7 +1673,18 @@ function GameBoard({
     onPlayCard(handCard.instanceId);
   }
 
+  function handleHandCardAction(handCard: HandCard, requiresConfirm: boolean) {
+    setHoveredBattleCardId(handCard.cardId);
+    if (requiresConfirm && selectedHandCardId !== handCard.instanceId) {
+      setSelectedHandCardId(handCard.instanceId);
+      return;
+    }
+    setSelectedHandCardId(null);
+    handlePlayCard(handCard);
+  }
+
   function handlePlayerUnitClick(unitId: string) {
+    setSelectedHandCardId(null);
     if (replacementCardId) {
       onPlayCardReplacingUnit(replacementCardId, unitId);
       setReplacementCardId(null);
@@ -1713,6 +1731,7 @@ function GameBoard({
       <div className="battle-layout">
         <section className="arena-panel">
           <CorePanel
+            compact
             combatant={game.enemy}
             classAccent={enemyClass.accent}
             canAttack={Boolean(selectedUnit) && enemyCoreOpen}
@@ -1767,7 +1786,7 @@ function GameBoard({
             ))}
           </div>
 
-          <CorePanel combatant={game.player} classAccent={playerClass.accent} />
+          <CorePanel combatant={game.player} classAccent={playerClass.accent} compact />
         </section>
 
         <aside className="side-console" aria-label="Match log">
@@ -1820,14 +1839,15 @@ function GameBoard({
             End Turn
           </button>
         </div>
-        <div className="hand-rail">
+        <div className="hand-rail" onScroll={() => setSelectedHandCardId(null)}>
           {game.player.hand.map((handCard) => (
             <HandCardView
               key={handCard.instanceId}
               handCard={handCard}
               game={game}
               replacing={replacementCardId === handCard.instanceId}
-              onPlay={() => handlePlayCard(handCard)}
+              selected={selectedHandCardId === handCard.instanceId}
+              onPlay={(requiresConfirm) => handleHandCardAction(handCard, requiresConfirm)}
               onHover={setHoveredBattleCardId}
             />
           ))}
@@ -2020,11 +2040,13 @@ function CorePanel({
   classAccent,
   canAttack = false,
   onAttack,
+  compact = false,
 }: {
   combatant: CombatantState;
   classAccent: string;
   canAttack?: boolean;
   onAttack?: () => void;
+  compact?: boolean;
 }) {
   const classDef = classById[combatant.classId];
   const guarded = combatant.board.length > 0 && combatant.status.vulnerableTurns <= 0;
@@ -2035,9 +2057,9 @@ function CorePanel({
         <strong>{combatant.name}</strong>
         <small>{classDef.name}</small>
       </span>
-      <span className="core-stat">HP {combatant.hp}</span>
+      <span className="core-stat hp">HP {combatant.hp}</span>
       <span className="core-stat shield">Shield {combatant.shield}</span>
-      <span className="core-stat">Refills {combatant.deckRefills}</span>
+      <span className="core-stat refills">Refills {combatant.deckRefills}</span>
       {guarded ? <span className="core-stat guarded">Unit guard</span> : null}
       {combatant.status.vulnerableTurns > 0 ? <span className="core-stat exposed">Exposed +{combatant.status.vulnerableAmount}</span> : null}
     </>
@@ -2046,7 +2068,7 @@ function CorePanel({
   if (onAttack) {
     return (
       <button
-        className={`core-panel targetable ${canAttack ? 'armed' : ''}`}
+        className={`core-panel ${compact ? 'compact' : ''} targetable ${canAttack ? 'armed' : ''}`}
         type="button"
         style={{ '--accent': classAccent } as React.CSSProperties}
         onClick={onAttack}
@@ -2060,7 +2082,7 @@ function CorePanel({
   }
 
   return (
-    <div className="core-panel" style={{ '--accent': classAccent } as React.CSSProperties}>
+    <div className={`core-panel ${compact ? 'compact' : ''}`} style={{ '--accent': classAccent } as React.CSSProperties}>
       {content}
     </div>
   );
@@ -2156,13 +2178,15 @@ function HandCardView({
   handCard,
   game,
   replacing,
+  selected,
   onPlay,
   onHover,
 }: {
   handCard: HandCard;
   game: GameState;
   replacing: boolean;
-  onPlay: () => void;
+  selected: boolean;
+  onPlay: (requiresConfirm: boolean) => void;
   onHover: (cardId: string | null) => void;
 }) {
   const card = cardById[handCard.cardId];
@@ -2170,13 +2194,13 @@ function HandCardView({
   const canPlay = game.turn === 'player' && !game.winner && game.player.charge >= card.cost;
   const handleClick = () => {
     if (!canPlay) return;
-    onPlay();
+    onPlay(window.matchMedia('(pointer: coarse)').matches);
   };
 
   return (
       <button
         type="button"
-        className={`hand-card ${card.kind} ${card.rarity} ${replacing ? 'selected-for-replace' : ''} ${canPlay ? '' : 'disabled'}`}
+        className={`hand-card ${card.kind} ${card.rarity} ${replacing ? 'selected-for-replace' : ''} ${selected ? 'selected-for-play' : ''} ${canPlay ? '' : 'disabled'}`}
         onClick={handleClick}
         onMouseEnter={() => onHover(card.id)}
         onMouseLeave={() => onHover(null)}

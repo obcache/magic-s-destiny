@@ -2439,6 +2439,11 @@ select:focus {
   box-shadow: 0 0 0 2px rgba(255, 147, 86, 0.38), 0 18px 35px rgba(255, 147, 86, 0.16);
 }
 
+.hand-card.selected-for-play {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 211, 110, 0.42), 0 0 30px rgba(255, 211, 110, 0.22);
+}
+
 .hand-card img {
   width: 100%;
   height: 78px;
@@ -4973,6 +4978,431 @@ select:focus {
     width: auto;
   }
 
+}
+
+@media (orientation: portrait) and (max-width: 900px) {
+  body:has(.game-screen) {
+    overflow: hidden;
+  }
+
+  .app-shell:has(.game-screen) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: 8px;
+  }
+
+  .game-screen {
+    height: calc(100dvh - 16px);
+    min-height: 0;
+    display: grid;
+    grid-template-rows: 44px 260px minmax(0, 1fr) 56px;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .battle-control-rail {
+    position: static;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .battle-control-rail.left {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .battle-control-rail.right {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: end;
+    margin-right: 38px;
+  }
+
+  .battle-home-button,
+  .soundtrack-shell {
+    width: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .game-soundtrack,
+  .game-soundtrack:hover,
+  .game-soundtrack:focus-within {
+    width: 32px;
+  }
+
+  .soundtrack-toggle {
+    flex-basis: 32px;
+    width: 32px;
+    min-height: 32px;
+  }
+
+  .soundtrack-toggle .material-symbols-outlined,
+  .battle-home-button .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  .account-dock {
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    min-height: 32px;
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 3px;
+    border-radius: 8px;
+  }
+
+  .account-dock img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .account-dock span {
+    display: none;
+  }
+
+  .account-dock small {
+    font-size: 0.52rem;
+  }
+
+  .account-dock strong {
+    font-size: 0.62rem;
+  }
+
+  .secondary-action.recast-action {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    max-height: 32px;
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 3px;
+    border-radius: 8px;
+  }
+
+  .recast-action img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .recast-action span {
+    display: none;
+  }
+
+  .begin-match-action {
+    min-height: 32px;
+    padding: 5px 8px;
+    font-size: 0.7rem;
+  }
+
+  .soundtrack-volume {
+    display: none;
+  }
+
+  .game-topbar {
+    grid-row: 1;
+    grid-column: 1;
+    height: 44px;
+    min-height: 0;
+    margin: 0;
+    padding: 0 102px 0 86px;
+    display: grid;
+    grid-template-columns: 1fr;
+    pointer-events: none;
+  }
+
+  .game-topbar h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(1.05rem, 5vw, 1.55rem);
+  }
+
+  .battle-layout {
+    grid-row: 2;
+    grid-column: 1;
+    height: auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .arena-panel {
+    height: 100%;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: 42px minmax(50px, 1fr) 28px minmax(58px, 1.12fr) 42px;
+    gap: 5px;
+    padding: 6px;
+    overflow: hidden;
+  }
+
+  .core-panel.compact {
+    min-height: 42px;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) repeat(2, auto);
+    gap: 6px;
+    padding: 5px;
+  }
+
+  .core-panel.compact img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .core-panel.compact span:first-of-type {
+    min-width: 0;
+  }
+
+  .core-panel.compact strong,
+  .core-panel.compact small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .core-panel.compact .core-stat {
+    margin-left: 0;
+    padding: 3px 6px;
+    font-size: 0.66rem;
+  }
+
+  .core-panel.compact .core-stat.refills,
+  .core-panel.compact .core-stat.guarded,
+  .core-panel.compact .core-stat.exposed {
+    display: none;
+  }
+
+  .lane {
+    grid-template-columns: repeat(5, minmax(72px, 1fr));
+    gap: 5px;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+  }
+
+  .lane.empty {
+    grid-template-columns: 1fr;
+  }
+
+  .player-lane {
+    min-height: 0;
+  }
+
+  .empty-lane {
+    min-height: 42px;
+    font-size: 0.78rem;
+  }
+
+  .unit-card {
+    min-width: 72px;
+    min-height: 0;
+    grid-template-rows: minmax(30px, 1fr) auto auto;
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .unit-card img {
+    height: 32px;
+  }
+
+  .unit-name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 0.68rem;
+  }
+
+  .unit-stats {
+    grid-template-columns: auto auto;
+    gap: 3px;
+    font-size: 0.68rem;
+  }
+
+  .unit-stats small {
+    display: none;
+  }
+
+  .unit-flags {
+    display: none;
+  }
+
+  .turn-ribbon {
+    min-height: 28px;
+    gap: 6px;
+    padding: 3px 7px;
+    font-size: 0.76rem;
+  }
+
+  .ready-dot,
+  .busy-dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  .side-console {
+    display: none;
+  }
+
+  .enemy-action-reveal {
+    inset: auto 8px 64px 8px;
+    top: auto;
+    left: auto;
+    width: auto;
+    transform: none;
+    padding: 7px;
+  }
+
+  .enemy-reveal-heading {
+    display: none;
+  }
+
+  .enemy-reveal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .enemy-reveal-card {
+    grid-template-columns: 38px minmax(0, 1fr);
+    padding: 5px;
+  }
+
+  .enemy-reveal-card img,
+  .enemy-reveal-symbol {
+    width: 38px;
+    height: 48px;
+  }
+
+  .hand-panel {
+    display: contents;
+  }
+
+  .hand-summary {
+    grid-row: 4;
+    grid-column: 1;
+    z-index: 3;
+    min-height: 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 42vw);
+    gap: 8px;
+    align-items: center;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(6, 10, 24, 0.9);
+  }
+
+  .hand-summary .eyebrow {
+    margin: 0;
+  }
+
+  .hand-summary strong {
+    font-size: 0.96rem;
+  }
+
+  .hand-summary .primary-action {
+    min-height: 42px;
+  }
+
+  .hand-rail {
+    grid-row: 3;
+    grid-column: 1;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    padding: 6px calc((100vw - min(78vw, 320px)) / 2) 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(6, 10, 24, 0.82);
+    overscroll-behavior-x: contain;
+  }
+
+  .hand-rail > .card-hover-anchor,
+  .hand-rail > .hand-card {
+    flex: 0 0 min(78vw, 320px);
+    scroll-snap-align: center;
+  }
+
+  .hand-card {
+    width: 100%;
+    min-width: 0;
+    flex-shrink: 0;
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: minmax(90px, 44%) auto auto minmax(42px, 1fr) auto;
+    gap: 5px;
+    padding: 8px;
+  }
+
+  .hand-card img {
+    height: 100%;
+    min-height: 90px;
+  }
+
+  .hand-card:not(.disabled):hover {
+    transform: none;
+  }
+
+  .hand-card.selected-for-play::after {
+    content: "Tap again to play";
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    padding: 5px 9px;
+    border: 1px solid rgba(255, 211, 110, 0.58);
+    border-radius: 999px;
+    background: rgba(6, 10, 24, 0.86);
+    color: #fff1bd;
+    font-size: 0.68rem;
+    font-weight: 1000;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .card-title {
+    font-size: clamp(1rem, 4.8vw, 1.35rem);
+  }
+
+  .card-role {
+    font-size: 0.78rem;
+  }
+
+  .card-text {
+    overflow-y: auto;
+    font-size: clamp(0.78rem, 3.4vw, 0.92rem);
+    line-height: 1.28;
+  }
+
+  .card-stats {
+    font-size: 0.88rem;
+  }
+
+  .global-card-hover-preview {
+    display: none;
+  }
+
+  .play-again-popover {
+    width: min(340px, calc(100vw - 28px));
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+  }
 }
 
 @media (max-width: 470px) {
