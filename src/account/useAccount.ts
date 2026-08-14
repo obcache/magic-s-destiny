@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ClassId } from '../game/types';
 import { apiRequest } from './api';
-import type { AccountProfile, LeaderboardResponse, MatchRewardResult, UserSettings } from './types';
+import type { AccountProfile, AdminUserResponse, AdminUsersResponse, LeaderboardResponse, MatchRewardResult, UserSettings } from './types';
 
 type AccountStatus = 'loading' | 'guest' | 'authenticated' | 'unavailable';
 
@@ -42,6 +42,9 @@ export interface AccountController {
   equipDeck: (classId: ClassId, target: 'default' | string) => Promise<void>;
   claimQuest: (questId: string, classId: ClassId) => Promise<QuestClaimResponse['reward']>;
   fetchLeaderboard: (metric: 'xp' | 'pve' | 'pvp', classId?: ClassId | 'global') => Promise<LeaderboardResponse>;
+  fetchAdminUsers: (search?: string, sort?: string, direction?: 'asc' | 'desc') => Promise<AdminUsersResponse>;
+  fetchAdminUser: (userId: string) => Promise<AdminUserResponse>;
+  updateAdminUser: (userId: string, updates: { displayName?: string; role?: string; status?: string }) => Promise<AdminUserResponse>;
   recordMatch: (details: {
     matchId: string;
     classId: ClassId;
@@ -249,6 +252,26 @@ export function useAccount(): AccountController {
     [],
   );
 
+  const fetchAdminUsers = useCallback(
+    (search = '', sort = 'createdAt', direction: 'asc' | 'desc' = 'desc') =>
+      apiRequest<AdminUsersResponse>(`/admin/users?search=${encodeURIComponent(search)}&sort=${encodeURIComponent(sort)}&direction=${encodeURIComponent(direction)}`),
+    [],
+  );
+
+  const fetchAdminUser = useCallback(
+    (userId: string) => apiRequest<AdminUserResponse>(`/admin/users/${encodeURIComponent(userId)}`),
+    [],
+  );
+
+  const updateAdminUser = useCallback(
+    (userId: string, updates: { displayName?: string; role?: string; status?: string }) =>
+      run('admin', () => apiRequest<AdminUserResponse>(`/admin/users/${encodeURIComponent(userId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      })),
+    [run],
+  );
+
   const recordMatch = useCallback(
     async (details: { matchId: string; classId: ClassId; won: boolean; rounds: number; mode?: 'pve' | 'pvp'; finalCoreHp?: number; finalShield?: number }) => {
       const response = await apiRequest<MatchRewardResult>('/progression/matches', {
@@ -281,6 +304,9 @@ export function useAccount(): AccountController {
     equipDeck,
     claimQuest,
     fetchLeaderboard,
+    fetchAdminUsers,
+    fetchAdminUser,
+    updateAdminUser,
     recordMatch,
   };
 }

@@ -33,7 +33,7 @@ foreach (GameData::CLASS_IDS as $classId) {
 
 $schema = (string) file_get_contents(__DIR__ . '/../api/schema.sql');
 $requiredTables = [
-    'users', 'sessions', 'oauth_accounts', 'oauth_nonces', 'auth_rate_limits', 'user_progress', 'user_settings',
+    'roles', 'users', 'sessions', 'oauth_accounts', 'oauth_nonces', 'auth_rate_limits', 'user_progress', 'user_settings',
     'inventory', 'decks', 'quests', 'user_class_quests', 'match_rewards', 'user_class_progress',
     'leaderboard_entries', 'matchmaking_queue', 'matchmaking_matches', 'match_events', 'schema_meta',
 ];
@@ -51,12 +51,12 @@ check(str_contains($schema, 'help_mode'), 'Settings schema must store Help Mode.
 check(str_contains($schema, 'auto_end_turn'), 'Settings schema must store Auto End Turn.');
 check(str_contains($schema, 'opponent_play_speed'), 'Settings schema must store opponent play speed.');
 check(str_contains($schema, 'modifier_ids_json'), 'Deck schema must store equipped modifier IDs.');
-check(str_contains($schema, "VALUES ('schema_version', '7')"), 'Schema version must be 7.');
+check(str_contains($schema, "VALUES ('schema_version', '8')"), 'Schema version must be 8.');
 
 $entryPoint = (string) file_get_contents(__DIR__ . '/../api/index.php');
 $requiredRoutes = [
     '/health', '/auth/session', '/auth/google/status', '/auth/google/config', '/auth/google',
-    '/auth/register', '/auth/login', '/auth/logout', '/profile', '/profile/settings', '/profile/avatar',
+    '/auth/register', '/auth/login', '/auth/logout', '/profile', '/profile/settings', '/profile/avatar', '/admin/users',
     '/progression/matches', '/leaderboards', '/matchmaking/queue', '/matchmaking/join', '/matches/', '/leave',
 ];
 foreach ($requiredRoutes as $route) {

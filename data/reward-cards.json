@@ -469,13 +469,19 @@
     "role": "charge sprout",
     "tags": [
       "unit",
-      "charge"
+      "charge",
+      "shield"
     ],
-    "text": "Deploy: gain 1 charge this turn.",
+    "text": "Deploy: gain 1 charge this turn and add 2 shield.",
     "effects": [
       {
         "type": "gainCharge",
         "amount": 1
+      },
+      {
+        "type": "shield",
+        "target": "ownCore",
+        "amount": 2
       }
     ]
   },

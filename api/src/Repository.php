@@ -328,6 +328,100 @@ final class Repository
         ];
     }
 
+    public function adminUsers(string $actorUserId, string $searchValue = '', string $sortValue = 'created_at', string $directionValue = 'desc'): array
+    {
+        $this->migrateAdminStorage();
+        $this->requireAdmin($actorUserId);
+        $search = trim($searchValue);
+        $allowedSorts = [
+            'username' => 'users.username',
+            'displayName' => 'users.display_name',
+            'email' => 'users.email',
+            'role' => 'users.role',
+            'status' => 'users.status',
+            'createdAt' => 'users.created_at',
+            'rankPoints' => 'user_progress.rank_points',
+            'matchesPlayed' => 'user_progress.matches_played',
+            'wins' => 'user_progress.wins',
+        ];
+        $sort = $allowedSorts[$sortValue] ?? 'users.created_at';
+        $direction = strtolower($directionValue) === 'asc' ? 'ASC' : 'DESC';
+        $where = '';
+        $parameters = [];
+        if ($search !== '') {
+            $where = 'WHERE users.username LIKE ? OR users.display_name LIKE ? OR users.email LIKE ? OR users.role LIKE ? OR users.status LIKE ?';
+            $needle = '%' . $search . '%';
+            $parameters = [$needle, $needle, $needle, $needle, $needle];
+        }
+        $rows = $this->fetchAll(
+            'SELECT users.id, users.username, users.email, users.display_name, users.role, users.status, users.created_at, users.updated_at, '
+            . 'user_progress.rank_points, user_progress.matches_played, user_progress.wins, user_progress.losses, '
+            . 'user_progress.pve_mmr, user_progress.pve_matches, user_progress.pve_wins, user_progress.pve_losses, '
+            . 'user_progress.pvp_mmr, user_progress.pvp_matches, user_progress.pvp_wins, user_progress.pvp_losses, '
+            . '(SELECT COUNT(*) FROM inventory WHERE inventory.user_id = users.id) AS inventory_count, '
+            . '(SELECT COUNT(*) FROM decks WHERE decks.user_id = users.id) AS deck_count '
+            . 'FROM users LEFT JOIN user_progress ON user_progress.user_id = users.id '
+            . "{$where} ORDER BY {$sort} {$direction}, users.username ASC LIMIT 250",
+            $parameters,
+        );
+        return [
+            'roles' => $this->adminRoles($actorUserId),
+            'users' => array_map(fn(array $row): array => $this->serializeAdminUser($row), $rows),
+        ];
+    }
+
+    public function adminUser(string $actorUserId, string $targetUserId): array
+    {
+        $this->migrateAdminStorage();
+        $this->requireAdmin($actorUserId);
+        $row = $this->fetchOne(
+            'SELECT users.id, users.username, users.email, users.display_name, users.role, users.status, users.created_at, users.updated_at, '
+            . 'user_progress.rank_points, user_progress.matches_played, user_progress.wins, user_progress.losses, '
+            . 'user_progress.pve_mmr, user_progress.pve_matches, user_progress.pve_wins, user_progress.pve_losses, '
+            . 'user_progress.pvp_mmr, user_progress.pvp_matches, user_progress.pvp_wins, user_progress.pvp_losses, '
+            . '(SELECT COUNT(*) FROM inventory WHERE inventory.user_id = users.id) AS inventory_count, '
+            . '(SELECT COUNT(*) FROM decks WHERE decks.user_id = users.id) AS deck_count '
+            . 'FROM users LEFT JOIN user_progress ON user_progress.user_id = users.id WHERE users.id = ?',
+            [$targetUserId],
+        );
+        if (!$row) {
+            throw new AppException(404, 'User not found.');
+        }
+        return [
+            'roles' => $this->adminRoles($actorUserId),
+            'user' => $this->serializeAdminUser($row),
+        ];
+    }
+
+    public function updateAdminUser(string $actorUserId, string $targetUserId, array $input): array
+    {
+        $this->migrateAdminStorage();
+        $this->requireAdmin($actorUserId);
+        $current = $this->fetchOne('SELECT id, username, display_name, role, status FROM users WHERE id = ?', [$targetUserId]);
+        if (!$current) {
+            throw new AppException(404, 'User not found.');
+        }
+        $displayName = array_key_exists('displayName', $input)
+            ? $this->normalizeDisplayName($input['displayName'], (string) $current['username'])
+            : (string) $current['display_name'];
+        $role = array_key_exists('role', $input) ? $this->normalizeRole($input['role']) : (string) $current['role'];
+        $status = array_key_exists('status', $input) ? $this->normalizeStatus($input['status']) : (string) $current['status'];
+        if (!$this->fetchOne('SELECT id FROM roles WHERE id = ?', [$role])) {
+            throw new AppException(400, 'Unknown access role.');
+        }
+        if ($targetUserId === $actorUserId && $role !== 'admin') {
+            throw new AppException(409, 'You cannot remove your own administrative access.');
+        }
+        if ($targetUserId === $actorUserId && $status !== 'active') {
+            throw new AppException(409, 'You cannot disable your own account.');
+        }
+        $this->execute(
+            'UPDATE users SET display_name = ?, role = ?, status = ?, updated_at = ? WHERE id = ?',
+            [$displayName, $role, $status, self::nowIso(), $targetUserId],
+        );
+        return $this->adminUser($actorUserId, $targetUserId);
+    }
+
     public function updateProfile(string $userId, mixed $displayNameValue): array
     {
         $current = $this->fetchOne('SELECT username FROM users WHERE id = ?', [$userId]);
@@ -1173,7 +1267,7 @@ final class Repository
         }
         try {
             $this->execute(
-                "INSERT INTO schema_meta (meta_key, meta_value) VALUES ('schema_version', '7') "
+                "INSERT INTO schema_meta (meta_key, meta_value) VALUES ('schema_version', '8') "
                 . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)',
             );
         } catch (Throwable $error) {
@@ -1295,6 +1389,7 @@ final class Repository
                 $this->execute("ALTER TABLE users ADD {$column} {$definition}");
             }
         }
+        $this->migrateAdminStorage();
 
         $userIdColumn = $this->userIdColumnDefinition('user_id');
         $this->execute(
@@ -1331,6 +1426,30 @@ final class Repository
         }
         $this->execute(
             'INSERT INTO user_progress (user_id) SELECT id FROM users ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
+        );
+    }
+
+    private function migrateAdminStorage(): void
+    {
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS roles ('
+            . 'id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'name VARCHAR(40) NOT NULL, can_admin TINYINT(1) NOT NULL DEFAULT 0, '
+            . 'created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NOT NULL'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $timestamp = self::nowIso();
+        $this->execute(
+            'INSERT INTO roles (id, name, can_admin, created_at, updated_at) VALUES '
+            . "('player', 'Player', 0, ?, ?), ('admin', 'Administrator', 1, ?, ?) "
+            . 'ON DUPLICATE KEY UPDATE name = VALUES(name), can_admin = VALUES(can_admin), updated_at = VALUES(updated_at)',
+            [$timestamp, $timestamp, $timestamp, $timestamp],
+        );
+        $this->execute("UPDATE users SET role = 'player' WHERE role IS NULL OR role = '' OR role NOT IN (SELECT id FROM roles)");
+        $this->execute(
+            "UPDATE users SET role = 'admin', status = 'active', updated_at = ? "
+            . "WHERE LOWER(username) = 'echoteric' OR LOWER(display_name) = 'echoteric'",
+            [$timestamp],
         );
     }
 
@@ -1811,6 +1930,53 @@ final class Repository
         ];
     }
 
+    private function requireAdmin(string $userId): void
+    {
+        $row = $this->fetchOne(
+            'SELECT roles.can_admin FROM users LEFT JOIN roles ON roles.id = users.role WHERE users.id = ? AND users.status = ? LIMIT 1',
+            [$userId, 'active'],
+        );
+        if (!$row || (int) ($row['can_admin'] ?? 0) !== 1) {
+            throw new AppException(403, 'Administrative access is required.');
+        }
+    }
+
+    private function adminRoles(string $actorUserId): array
+    {
+        return array_map(
+            fn(array $row): array => [
+                'id' => (string) $row['id'],
+                'name' => (string) $row['name'],
+                'canAdmin' => (bool) $row['can_admin'],
+            ],
+            $this->fetchAll('SELECT id, name, can_admin FROM roles ORDER BY can_admin ASC, name ASC'),
+        );
+    }
+
+    private function serializeAdminUser(array $row): array
+    {
+        return [
+            'id' => (string) $row['id'],
+            'username' => (string) $row['username'],
+            'email' => (string) $row['email'],
+            'displayName' => (string) $row['display_name'],
+            'role' => (string) $row['role'],
+            'status' => (string) $row['status'],
+            'createdAt' => (string) $row['created_at'],
+            'updatedAt' => (string) $row['updated_at'],
+            'rankPoints' => (int) ($row['rank_points'] ?? 0),
+            'matchesPlayed' => (int) ($row['matches_played'] ?? 0),
+            'wins' => (int) ($row['wins'] ?? 0),
+            'losses' => (int) ($row['losses'] ?? 0),
+            'skill' => [
+                'pve' => $this->skillRatingFromRow($row, 'pve'),
+                'pvp' => $this->skillRatingFromRow($row, 'pvp'),
+            ],
+            'inventoryCount' => (int) ($row['inventory_count'] ?? 0),
+            'deckCount' => (int) ($row['deck_count'] ?? 0),
+        ];
+    }
+
     private function chooseMatchDrop(string $classId): array
     {
         $roll = random_int(0, 999);
@@ -1896,6 +2062,24 @@ final class Repository
         $name = preg_replace("/[^A-Za-z0-9_ .'-]/", '', $name) ?? '';
         $name = substr(trim($name), 0, 32);
         return $name !== '' ? $name : $fallback;
+    }
+
+    private function normalizeRole(mixed $value): string
+    {
+        $role = strtolower(trim((string) $value));
+        if (!preg_match('/^[a-z][a-z0-9_-]{1,23}$/', $role)) {
+            throw new AppException(400, 'Invalid access role.');
+        }
+        return $role;
+    }
+
+    private function normalizeStatus(mixed $value): string
+    {
+        $status = strtolower(trim((string) $value));
+        if (!in_array($status, ['active', 'disabled'], true)) {
+            throw new AppException(400, 'Invalid account status.');
+        }
+        return $status;
     }
 
     private function validatePassword(mixed $value): string

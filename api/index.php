@@ -260,6 +260,20 @@ try {
         $body = requestBody();
         jsonResponse(['profile' => $repository->updateLastClass(requireUser($repository, $configuration), $body['classId'] ?? null)]);
     }
+    if ($method === 'GET' && $route === '/admin/users') {
+        jsonResponse($repository->adminUsers(
+            requireUser($repository, $configuration),
+            (string) ($_GET['search'] ?? ''),
+            (string) ($_GET['sort'] ?? 'createdAt'),
+            (string) ($_GET['direction'] ?? 'desc'),
+        ));
+    }
+    if ($method === 'GET' && preg_match('#^/admin/users/([A-Fa-f0-9-]{36})$#', $route, $matches)) {
+        jsonResponse($repository->adminUser(requireUser($repository, $configuration), $matches[1]));
+    }
+    if ($method === 'PATCH' && preg_match('#^/admin/users/([A-Fa-f0-9-]{36})$#', $route, $matches)) {
+        jsonResponse($repository->updateAdminUser(requireUser($repository, $configuration), $matches[1], requestBody()));
+    }
     if ($method === 'PUT' && $route === '/profile/avatar') {
         $userId = requireUser($repository, $configuration);
         $body = file_get_contents('php://input');

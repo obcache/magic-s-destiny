@@ -121,6 +121,7 @@ const gameplayTipsPreferencePrefix = 'vector-parallax-gameplay-tips-hidden';
 const secondChancePrefix = 'vector-parallax-recast-fate';
 const lastClassPreferenceKey = 'vector-parallax-last-class';
 const introSkipCookieName = 'vector_parallax_skip_intro';
+const cookieConsentKey = 'vector-parallax-cookie-consent';
 const secondChanceDurationMs = 30 * 60 * 1000;
 const minimumSoundtrackSegmentMs = 30000;
 const minimumSoundtrackSegmentRatio = 0.9;
@@ -503,6 +504,13 @@ export default function App() {
   const [enemyActionSteps, setEnemyActionSteps] = useState<EnemyActionStep[]>([]);
   const [profileDestination, setProfileDestination] = useState<ProfileDestination | null>(null);
   const [secondChancePenalty, setSecondChancePenalty] = useState(0);
+  const [cookieConsent, setCookieConsent] = useState(() => {
+    try {
+      return window.localStorage.getItem(cookieConsentKey) === 'accepted';
+    } catch {
+      return false;
+    }
+  });
   const reportedMatches = useRef(new Set<string>());
   const enemyActionIdRef = useRef(0);
   const lastSyncedClassRef = useRef<ClassId | null>(null);
@@ -526,10 +534,6 @@ export default function App() {
       url.searchParams.set('screen', nextScreen);
     }
     window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
-  }
-
-  function openStaticLoreBook() {
-    window.location.href = assetUrl('lore/vector-parallax-lore-book.html');
   }
 
   useEffect(() => {
@@ -926,15 +930,15 @@ export default function App() {
   }
 
   if (screen === 'lore' && !game) {
-    return <LoreBookScreen onLaunch={() => setScreen('launch')} />;
+    return <LoreBookScreen onBack={() => setScreen('launch')} />;
   }
 
   if (screen === 'codex' && !game) {
-    return <CardCodexScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} onLore={openStaticLoreBook} onLeaderboards={() => setScreen('leaderboards')} />;
+    return <CardCodexScreen onBack={() => setScreen('launch')} />;
   }
 
   if (screen === 'leaderboards' && !game) {
-    return <PublicLeaderboardsScreen onLaunch={() => setScreen('launch')} onLanding={() => setScreen('landing')} onLore={openStaticLoreBook} onCodex={() => setScreen('codex')} />;
+    return <PublicLeaderboardsScreen onBack={() => setScreen('launch')} />;
   }
 
   return (
@@ -950,8 +954,8 @@ export default function App() {
             <button type="button" className="link-action" onClick={() => setScreen('landing')}>
               Intro
             </button>
-            <button type="button" className="link-action" onClick={openStaticLoreBook}>
-              Vast Codex
+            <button type="button" className="link-action" onClick={() => setScreen('lore')}>
+              Lore
             </button>
             <button type="button" className="link-action" onClick={() => setScreen('codex')}>
               Card Codex
@@ -1094,6 +1098,18 @@ export default function App() {
               </section>
             </section>
           </section>
+          {!cookieConsent ? (
+            <CookieConsentNotice
+              onAccept={() => {
+                try {
+                  window.localStorage.setItem(cookieConsentKey, 'accepted');
+                } catch {
+                  // Still dismiss for this session if storage is unavailable.
+                }
+                setCookieConsent(true);
+              }}
+            />
+          ) : null}
         </section>
       ) : (
         <GameBoard
@@ -1156,40 +1172,31 @@ export default function App() {
   );
 }
 
-function PageNav({
-  onLaunch,
-  onLanding,
-  onLore,
-  onCodex,
-  onLeaderboards,
-}: {
-  onLaunch: () => void;
-  onLanding: () => void;
-  onLore?: () => void;
-  onCodex?: () => void;
-  onLeaderboards?: () => void;
-}) {
+function CookieConsentNotice({ onAccept }: { onAccept: () => void }) {
   return (
-    <nav className="launch-nav" aria-label="Page navigation">
-      <button type="button" className="link-action" onClick={onLaunch}>Launch</button>
-      <button type="button" className="link-action" onClick={onLanding}>Intro</button>
-  {onLore ? <button type="button" className="link-action" onClick={onLore}>Vast Codex</button> : null}
-      {onCodex ? <button type="button" className="link-action" onClick={onCodex}>Card Codex</button> : null}
-      {onLeaderboards ? <button type="button" className="link-action" onClick={onLeaderboards}>Leaderboards</button> : null}
-    </nav>
+    <aside className="cookie-consent-card" role="status" aria-label="Cookie notice">
+      <div>
+        <p className="eyebrow">Session memory</p>
+        <strong>Allow cookies and local storage?</strong>
+        <span>Vector Parallax uses them for sign-in sessions, guest preferences, matchmaking state, and interface settings. The game may not work properly if they are blocked.</span>
+      </div>
+      <button className="primary-action" type="button" onClick={onAccept}>Allow</button>
+    </aside>
+  );
+}
+
+function ArchiveBackButton({ onBack, label = 'Back to launch' }: { onBack: () => void; label?: string }) {
+  return (
+    <button type="button" className="archive-back-button" onClick={onBack} aria-label={label}>
+      <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+    </button>
   );
 }
 
 function CardCodexScreen({
-  onLaunch,
-  onLanding,
-  onLore,
-  onLeaderboards,
+  onBack,
 }: {
-  onLaunch: () => void;
-  onLanding: () => void;
-  onLore: () => void;
-  onLeaderboards: () => void;
+  onBack: () => void;
 }) {
   const [classFilter, setClassFilter] = useState<ClassId | 'all'>('all');
   const [rarityFilter, setRarityFilter] = useState<CardDefinition['rarity'] | 'all'>('all');
@@ -1202,7 +1209,7 @@ function CardCodexScreen({
 
   return (
     <main className="app-shell codex-page" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
-      <PageNav onLaunch={onLaunch} onLanding={onLanding} onLore={onLore} onLeaderboards={onLeaderboards} />
+      <ArchiveBackButton onBack={onBack} />
       <section className="codex-shell">
         <header className="section-heading">
           <div><p className="eyebrow">Pattern archive</p><h1>Card Codex</h1></div>
@@ -1235,15 +1242,9 @@ function CardCodexScreen({
 }
 
 function PublicLeaderboardsScreen({
-  onLaunch,
-  onLanding,
-  onLore,
-  onCodex,
+  onBack,
 }: {
-  onLaunch: () => void;
-  onLanding: () => void;
-  onLore: () => void;
-  onCodex: () => void;
+  onBack: () => void;
 }) {
   const [metric, setMetric] = useState<LeaderboardResponse['metric']>('xp');
   const [classId, setClassId] = useState<ClassId | 'global'>('global');
@@ -1267,7 +1268,7 @@ function PublicLeaderboardsScreen({
 
   return (
     <main className="app-shell leaderboard-page" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
-      <PageNav onLaunch={onLaunch} onLanding={onLanding} onLore={onLore} onCodex={onCodex} />
+      <ArchiveBackButton onBack={onBack} />
       <section className="public-leaderboard-shell">
         <header className="section-heading">
           <div><p className="eyebrow">Command standings</p><h1>Leaderboards</h1></div>
@@ -1542,14 +1543,10 @@ function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
   );
 }
 
-function LoreBookScreen({ onLaunch }: { onLaunch: () => void }) {
+function LoreBookScreen({ onBack }: { onBack: () => void }) {
   return (
-    <main className="lore-page">
-      <nav className="lore-page-actions" aria-label="Lore navigation">
-        <button type="button" className="lore-home-button" onClick={onLaunch} aria-label="Return to launch">
-          <span className="material-symbols-outlined" aria-hidden="true">home</span>
-        </button>
-      </nav>
+    <main className="lore-page" style={{ '--lore-page-art': `url(${loreArt.vast})` } as React.CSSProperties}>
+      <ArchiveBackButton onBack={onBack} />
       <header className="lore-hero">
         <img className="brand-logo" src={brandAssets.logo} alt="" />
         <p className="eyebrow">Vast Codex</p>

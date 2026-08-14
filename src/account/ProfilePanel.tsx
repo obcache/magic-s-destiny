@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CardHoverPreview, FullCardPreview, FullItemPreview, FullModifierPreview, ItemHoverPreview, type PreviewItem } from '../game/CardPreview';
 import { cardById, cards, classById, classes, modifierById, modifiers } from '../game/catalog';
 import type { CardDefinition, CardRarity, ClassId } from '../game/types';
-import type { LeaderboardRow, PlayerDeck, UserSettings } from './types';
+import type { AdminRole, AdminUser, LeaderboardRow, PlayerDeck, UserSettings } from './types';
 import type { AccountController } from './useAccount';
 
-type ProfileTab = 'overview' | 'inventory' | 'decks' | 'quests' | 'lore' | 'codex' | 'leaderboards' | 'settings';
+type ProfileTab = 'overview' | 'inventory' | 'decks' | 'quests' | 'lore' | 'codex' | 'leaderboards' | 'settings' | 'admin-users';
 type ClassScope = ClassId | 'convergence';
 type LeaderboardMetric = 'xp' | 'pve' | 'pvp';
 type ClaimedRewardPreview = {
@@ -225,6 +225,7 @@ function ProfileWorkspace({
   const [tab, setTab] = useState<ProfileTab>(destination?.tab ?? 'overview');
   const [classScope, setClassScope] = useState<ClassScope>(destination?.classId ?? 'starforged');
   const profile = account.profile;
+  const isAdmin = profile?.user.role === 'admin';
   useEffect(() => {
     if (destination) setTab(destination.tab);
   }, [destination?.key, destination?.tab]);
@@ -251,6 +252,14 @@ function ProfileWorkspace({
               {item === 'quests' ? <span>{profile.quests.filter((quest) => quest.complete && !quest.claimed).length}</span> : null}
             </button>
           ))}
+          {isAdmin ? (
+            <>
+              <div className="profile-admin-divider"><span>admin</span></div>
+              <button type="button" className={tab === 'admin-users' ? 'active' : ''} onClick={() => setTab('admin-users')}>
+                users
+              </button>
+            </>
+          ) : null}
         </nav>
         <button className="link-action profile-logout" type="button" onClick={() => account.logout()} disabled={Boolean(account.busy)}>
           Sign out
@@ -285,6 +294,7 @@ function ProfileWorkspace({
         {tab === 'codex' ? <ProfileCodexPanel /> : null}
         {tab === 'leaderboards' ? <LeaderboardPanel account={account} /> : null}
         {tab === 'settings' ? <SettingsPanel account={account} /> : null}
+        {tab === 'admin-users' && isAdmin ? <AdminUsersPanel account={account} /> : null}
       </div>
     </div>
   );
@@ -1160,6 +1170,222 @@ function leaderboardColumns(metric: LeaderboardMetric) {
     { key: 'losses', label: 'Losses', value: (row: LeaderboardRow) => row.losses },
     { key: 'matchesPlayed', label: 'Matches', value: (row: LeaderboardRow) => row.matchesPlayed },
   ];
+}
+
+function AdminUsersPanel({ account }: { account: AccountController }) {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [roles, setRoles] = useState<AdminRole[]>([]);
+  const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
+  const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [draft, setDraft] = useState({ displayName: '', role: 'player', status: 'active' });
+  const [panelError, setPanelError] = useState('');
+  const [note, setNote] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number; user: AdminUser } | null>(null);
+
+  const loadUsers = useCallback(() => {
+    let active = true;
+    setPanelError('');
+    account
+      .fetchAdminUsers(search, sortKey, sortDirection)
+      .then((response) => {
+        if (!active) return;
+        setRoles(response.roles);
+        setUsers(response.users);
+        setSelectedUser((current) => current ? response.users.find((user) => user.id === current.id) ?? current : response.users[0] ?? null);
+      })
+      .catch((caught) => {
+        if (active) setPanelError(caught instanceof Error ? caught.message : 'Admin users could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [account, search, sortDirection, sortKey]);
+
+  useEffect(() => loadUsers(), [loadUsers]);
+
+  useEffect(() => {
+    if (!selectedUser) return;
+    setDraft({ displayName: selectedUser.displayName, role: selectedUser.role, status: selectedUser.status });
+  }, [selectedUser?.id, selectedUser?.role, selectedUser?.status]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [menu]);
+
+  function toggleSort(key: string) {
+    setSortKey(key);
+    setSortDirection((current) => (sortKey === key && current === 'asc' ? 'desc' : 'asc'));
+  }
+
+  async function selectUser(user: AdminUser) {
+    setSelectedUser(user);
+    setNote('');
+    try {
+      const response = await account.fetchAdminUser(user.id);
+      setRoles(response.roles);
+      setSelectedUser(response.user);
+    } catch (caught) {
+      setPanelError(caught instanceof Error ? caught.message : 'User details could not be loaded.');
+    }
+  }
+
+  async function saveSelected() {
+    if (!selectedUser) return;
+    setNote('');
+    try {
+      const response = await account.updateAdminUser(selectedUser.id, draft);
+      setRoles(response.roles);
+      setSelectedUser(response.user);
+      setUsers((current) => current.map((user) => (user.id === response.user.id ? response.user : user)));
+      setNote('Access values saved.');
+    } catch {
+      // The account hook exposes the server error at the top of the profile panel.
+    }
+  }
+
+  async function disableUser(user: AdminUser) {
+    setMenu(null);
+    try {
+      const response = await account.updateAdminUser(user.id, { status: 'disabled' });
+      setSelectedUser(response.user);
+      setUsers((current) => current.map((item) => (item.id === response.user.id ? response.user : item)));
+      setNote(`${response.user.displayName} disabled.`);
+    } catch {
+      // The account hook exposes the server error at the top of the profile panel.
+    }
+  }
+
+  const columns = [
+    ['username', 'Username'],
+    ['displayName', 'Display'],
+    ['email', 'Email'],
+    ['role', 'Role'],
+    ['status', 'Status'],
+    ['rankPoints', 'XP'],
+    ['matchesPlayed', 'Matches'],
+    ['wins', 'Wins'],
+    ['createdAt', 'Created'],
+  ];
+
+  return (
+    <section className="profile-section admin-users-section">
+      <header className="section-heading">
+        <div><p className="eyebrow">Administrative access</p><h2>Users</h2></div>
+        <span className="access-badge">{users.length} accounts</span>
+      </header>
+      <div className="admin-toolbar">
+        <label>
+          Search all account fields
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="pilot, email, role, status..." />
+        </label>
+        {note ? <span className="admin-note">{note}</span> : null}
+      </div>
+      {panelError ? <p className="form-error">{panelError}</p> : null}
+      <div className="admin-users-grid">
+        <div className="admin-table-wrap">
+          <table className="leaderboard-table admin-users-table">
+            <thead>
+              <tr>
+                {columns.map(([key, label]) => (
+                  <th key={key}>
+                    <button type="button" onClick={() => toggleSort(key)}>
+                      {label}{sortKey === key ? (sortDirection === 'asc' ? ' ^' : ' v') : ''}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr
+                  key={user.id}
+                  className={selectedUser?.id === user.id ? 'selected' : ''}
+                  onClick={() => selectUser(user)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ x: event.clientX, y: event.clientY, user });
+                  }}
+                >
+                  <td>{user.username}</td>
+                  <td>{user.displayName}</td>
+                  <td>{user.email}</td>
+                  <td>{user.role}</td>
+                  <td>{user.status}</td>
+                  <td>{user.rankPoints}</td>
+                  <td>{user.matchesPlayed}</td>
+                  <td>{user.wins}</td>
+                  <td>{new Date(user.createdAt).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {users.length === 0 ? <div className="profile-empty"><strong>No users found.</strong><span>Adjust the search phrase.</span></div> : null}
+        </div>
+        <aside className="admin-detail-panel">
+          {selectedUser ? (
+            <>
+              <p className="eyebrow">Selected account</p>
+              <h3>{selectedUser.displayName}</h3>
+              <dl className="admin-detail-list">
+                <div><dt>Username</dt><dd>{selectedUser.username}</dd></div>
+                <div><dt>Email</dt><dd>{selectedUser.email}</dd></div>
+                <div><dt>Created</dt><dd>{new Date(selectedUser.createdAt).toLocaleString()}</dd></div>
+                <div><dt>Updated</dt><dd>{new Date(selectedUser.updatedAt).toLocaleString()}</dd></div>
+              </dl>
+              <label>
+                Display name
+                <input value={draft.displayName} onChange={(event) => setDraft((current) => ({ ...current, displayName: event.target.value }))} maxLength={32} />
+              </label>
+              <label>
+                Access level
+                <select value={draft.role} onChange={(event) => setDraft((current) => ({ ...current, role: event.target.value }))}>
+                  {roles.map((role) => <option value={role.id} key={role.id}>{role.name}</option>)}
+                </select>
+              </label>
+              <label>
+                Account status
+                <select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))}>
+                  <option value="active">Active</option>
+                  <option value="disabled">Disabled</option>
+                </select>
+              </label>
+              <div className="admin-stat-grid">
+                <span><strong>{selectedUser.rankPoints}</strong><small>XP</small></span>
+                <span><strong>{selectedUser.matchesPlayed}</strong><small>matches</small></span>
+                <span><strong>{selectedUser.wins}</strong><small>wins</small></span>
+                <span><strong>{selectedUser.losses}</strong><small>losses</small></span>
+                <span><strong>{selectedUser.skill.pve.rating}</strong><small>PvE MMR</small></span>
+                <span><strong>{selectedUser.skill.pvp.rating}</strong><small>PvP MMR</small></span>
+                <span><strong>{selectedUser.inventoryCount}</strong><small>items</small></span>
+                <span><strong>{selectedUser.deckCount}</strong><small>decks</small></span>
+              </div>
+              <button className="primary-action" type="button" onClick={saveSelected} disabled={Boolean(account.busy)}>
+                Save access
+              </button>
+            </>
+          ) : (
+            <div className="profile-empty"><strong>No account selected.</strong><span>Select a user from the table.</span></div>
+          )}
+        </aside>
+      </div>
+      {menu ? (
+        <div className="admin-context-menu" style={{ left: menu.x, top: menu.y }} role="menu">
+          <button type="button" role="menuitem" onClick={() => disableUser(menu.user)}>Disable</button>
+          <button type="button" role="menuitem" onClick={() => { setSelectedUser(menu.user); setMenu(null); setNote('Edit the selected account display name, then save access.'); }}>Rename</button>
+          <button type="button" role="menuitem" onClick={() => { setSelectedUser(menu.user); setMenu(null); setNote('Password reset needs a token/email workflow before it can be safely enabled.'); }}>Reset password</button>
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 function QuestPanel({

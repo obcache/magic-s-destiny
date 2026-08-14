@@ -115,6 +115,43 @@ export interface LeaderboardResponse {
   rows: LeaderboardRow[];
 }
 
+export interface AdminRole {
+  id: string;
+  name: string;
+  canAdmin: boolean;
+}
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  role: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  rankPoints: number;
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  skill: {
+    pve: SkillRating;
+    pvp: SkillRating;
+  };
+  inventoryCount: number;
+  deckCount: number;
+}
+
+export interface AdminUsersResponse {
+  roles: AdminRole[];
+  users: AdminUser[];
+}
+
+export interface AdminUserResponse {
+  roles: AdminRole[];
+  user: AdminUser;
+}
+
 export interface MatchRewardResult {
   duplicate: boolean;
   drop: { cardId: string; itemType?: 'card' | 'modifier'; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' };

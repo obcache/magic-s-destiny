@@ -1,6 +1,20 @@
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 
+CREATE TABLE IF NOT EXISTS roles (
+  id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  name VARCHAR(40) NOT NULL,
+  can_admin TINYINT(1) NOT NULL DEFAULT 0,
+  created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO roles (id, name, can_admin, created_at, updated_at)
+VALUES
+  ('player', 'Player', 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+  ('admin', 'Administrator', 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
+ON DUPLICATE KEY UPDATE name = VALUES(name), can_admin = VALUES(can_admin), updated_at = VALUES(updated_at);
+
 CREATE TABLE IF NOT EXISTS users (
   id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
   username VARCHAR(24) NOT NULL,
@@ -19,6 +33,10 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE KEY users_username_unique (username),
   UNIQUE KEY users_email_unique (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+UPDATE users SET role = 'player' WHERE role IS NULL OR role = '' OR role NOT IN (SELECT id FROM roles);
+UPDATE users SET role = 'admin', status = 'active', updated_at = UTC_TIMESTAMP(3)
+WHERE LOWER(username) = 'echoteric' OR LOWER(display_name) = 'echoteric';
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
@@ -237,5 +255,5 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO schema_meta (meta_key, meta_value)
-VALUES ('schema_version', '7')
+VALUES ('schema_version', '8')
 ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value);

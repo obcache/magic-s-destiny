@@ -532,7 +532,12 @@ button {
   transform: none;
 }
 
+.archive-back-button,
 .lore-home-button {
+  position: fixed;
+  z-index: 30;
+  top: 18px;
+  left: max(18px, calc((100vw - 1440px) / 2));
   width: 54px;
   height: 54px;
   padding: 0;
@@ -546,6 +551,13 @@ button {
   backdrop-filter: blur(14px);
 }
 
+.lore-home-button {
+  position: fixed;
+  left: 18px;
+}
+
+.archive-back-button:hover,
+.archive-back-button:focus-visible,
 .lore-home-button:hover,
 .lore-home-button:focus-visible {
   border-color: var(--cyan);
@@ -553,6 +565,7 @@ button {
   box-shadow: 0 0 24px rgba(97, 239, 255, 0.18);
 }
 
+.archive-back-button .material-symbols-outlined,
 .lore-home-button .material-symbols-outlined {
   font-size: 1.45rem;
 }
@@ -611,6 +624,47 @@ button {
   grid-template-columns: minmax(250px, 0.58fr) minmax(640px, 1.42fr);
 }
 
+.cookie-consent-card {
+  position: fixed;
+  right: max(18px, calc((100vw - 1440px) / 2));
+  bottom: 18px;
+  z-index: 32;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: min(560px, calc(100vw - 36px));
+  padding: 14px;
+  border: 1px solid rgba(97, 239, 255, 0.28);
+  border-radius: 10px;
+  background:
+    linear-gradient(135deg, rgba(97, 239, 255, 0.09), rgba(171, 124, 255, 0.08)),
+    rgba(5, 8, 22, 0.9);
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(16px);
+}
+
+.cookie-consent-card div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cookie-consent-card strong {
+  font-size: 0.98rem;
+}
+
+.cookie-consent-card span {
+  color: var(--soft);
+  font-size: 0.82rem;
+  line-height: 1.28;
+}
+
+.cookie-consent-card .primary-action {
+  min-height: 42px;
+  padding-inline: 18px;
+}
+
 .pilot-home .launch-command-panel {
   border-color: rgba(255, 211, 110, 0.28);
   background:
@@ -622,6 +676,8 @@ button {
   min-height: 100dvh;
   padding: 78px clamp(14px, 3vw, 34px) 52px;
   background:
+    linear-gradient(180deg, rgba(3, 6, 16, 0.58), rgba(3, 6, 16, 0.88)),
+    var(--lore-page-art) center / cover fixed no-repeat,
     radial-gradient(circle at 16% 8%, rgba(97, 239, 255, 0.18), transparent 30rem),
     radial-gradient(circle at 84% 18%, rgba(171, 124, 255, 0.14), transparent 27rem),
     linear-gradient(145deg, #060814, #0a1024 42%, #04050d);
@@ -739,10 +795,7 @@ button {
   display: grid;
   gap: 16px;
   padding: 18px;
-  border: 1px solid rgba(204, 232, 255, 0.18);
-  border-radius: 10px;
   background: rgba(7, 11, 27, 0.78);
-  box-shadow: 0 24px 82px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(14px);
 }
 
@@ -3065,6 +3118,26 @@ select:focus {
   text-align: center;
 }
 
+.profile-admin-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 0 2px;
+  color: var(--cyan);
+  font-size: 0.66rem;
+  font-weight: 1000;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.profile-admin-divider::before,
+.profile-admin-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(97, 239, 255, 0.35), transparent);
+}
+
 .profile-logout {
   margin-top: auto;
 }
@@ -3531,6 +3604,158 @@ select:focus {
   font-weight: 800;
 }
 
+.admin-users-section {
+  min-height: 0;
+}
+
+.admin-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.admin-toolbar label {
+  flex: 1;
+  max-width: 560px;
+}
+
+.admin-note {
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 213, 101, 0.32);
+  border-radius: 8px;
+  background: rgba(255, 213, 101, 0.08);
+  color: #ffe7a3;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.admin-users-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.75fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+.admin-table-wrap {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.admin-users-table {
+  min-width: 980px;
+}
+
+.admin-users-table tbody tr {
+  cursor: pointer;
+}
+
+.admin-users-table tbody tr:hover,
+.admin-users-table tbody tr.selected {
+  background: rgba(97, 239, 255, 0.08);
+}
+
+.admin-detail-panel {
+  display: grid;
+  align-content: start;
+  gap: 13px;
+  min-height: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(8, 12, 28, 0.74);
+}
+
+.admin-detail-panel h3 {
+  margin: -8px 0 2px;
+}
+
+.admin-detail-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.admin-detail-list div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.admin-detail-list dt {
+  color: var(--cyan);
+  font-size: 0.72rem;
+  font-weight: 1000;
+  text-transform: uppercase;
+}
+
+.admin-detail-list dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--soft);
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.admin-stat-grid span {
+  display: grid;
+  gap: 2px;
+  padding: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.admin-stat-grid strong {
+  font-size: 1.15rem;
+}
+
+.admin-stat-grid small {
+  color: var(--soft);
+  font-size: 0.68rem;
+  font-weight: 1000;
+  text-transform: uppercase;
+}
+
+.admin-context-menu {
+  position: fixed;
+  z-index: 90;
+  display: grid;
+  min-width: 170px;
+  padding: 6px;
+  border: 1px solid rgba(97, 239, 255, 0.28);
+  border-radius: 9px;
+  background: rgba(8, 12, 28, 0.96);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+}
+
+.admin-context-menu button {
+  border: 0;
+  border-radius: 7px;
+  padding: 9px 10px;
+  background: transparent;
+  color: var(--soft);
+  cursor: pointer;
+  text-align: left;
+  font-weight: 950;
+}
+
+.admin-context-menu button:hover,
+.admin-context-menu button:focus-visible {
+  background: rgba(97, 239, 255, 0.12);
+  color: #fff;
+}
+
 .deck-toolbar {
   display: grid;
   grid-template-columns: minmax(180px, 0.9fr) minmax(200px, 1fr) auto;
@@ -3977,42 +4202,52 @@ select:focus {
   position: sticky;
   top: 0;
   overflow: hidden;
-  border: 1px solid rgba(204, 232, 255, 0.22);
-  border-radius: 12px;
+  border: 1px solid rgba(255, 211, 110, 0.34);
+  border-radius: 14px;
   background:
     linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent 18%, rgba(0, 0, 0, 0.18) 74%),
     linear-gradient(160deg, rgba(21, 34, 51, 0.98), rgba(5, 10, 18, 0.98));
-  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 18px 45px rgba(0, 0, 0, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 0 0 4px rgba(5, 10, 18, 0.8);
 }
 
 .deck-card-preview::before {
   content: "";
   position: absolute;
-  inset: 5px;
-  z-index: 0;
-  border: 1px solid rgba(97, 239, 255, 0.22);
-  border-radius: 9px;
+  inset: 7px;
+  z-index: 2;
+  border: 1px solid rgba(255, 211, 110, 0.58);
+  border-radius: 10px;
   pointer-events: none;
   box-shadow:
-    inset 0 0 0 1px rgba(255, 211, 110, 0.08),
+    inset 0 0 0 1px rgba(97, 239, 255, 0.24),
+    inset 0 0 22px rgba(255, 211, 110, 0.08),
     0 0 24px rgba(97, 239, 255, 0.08);
 }
 
 .deck-card-preview::after {
   content: "";
   position: absolute;
-  inset: 10px;
-  z-index: 0;
+  inset: 3px;
+  z-index: 2;
   border-radius: 6px;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent, rgba(97, 239, 255, 0.18), transparent) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent, rgba(255, 211, 110, 0.14), transparent) bottom / 100% 1px no-repeat;
+    radial-gradient(circle at 18px 18px, rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
+    radial-gradient(circle at calc(100% - 18px) 18px, rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
+    radial-gradient(circle at 18px calc(100% - 18px), rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
+    radial-gradient(circle at calc(100% - 18px) calc(100% - 18px), rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
+    linear-gradient(90deg, transparent 6%, rgba(255, 211, 110, 0.82) 18%, rgba(97, 239, 255, 0.52) 50%, rgba(255, 211, 110, 0.82) 82%, transparent 94%) top / 100% 2px no-repeat,
+    linear-gradient(90deg, transparent 6%, rgba(255, 211, 110, 0.76) 18%, rgba(97, 239, 255, 0.48) 50%, rgba(255, 211, 110, 0.76) 82%, transparent 94%) bottom / 100% 2px no-repeat,
+    linear-gradient(180deg, transparent 6%, rgba(255, 211, 110, 0.72) 18%, rgba(97, 239, 255, 0.44) 50%, rgba(255, 211, 110, 0.72) 82%, transparent 94%) left / 2px 100% no-repeat,
+    linear-gradient(180deg, transparent 6%, rgba(255, 211, 110, 0.72) 18%, rgba(97, 239, 255, 0.44) 50%, rgba(255, 211, 110, 0.72) 82%, transparent 94%) right / 2px 100% no-repeat;
 }
 
 .deck-card-preview > * {
   position: relative;
-  z-index: 1;
+  z-index: 3;
 }
 
 .card-hover-anchor {
@@ -4049,7 +4284,8 @@ select:focus {
 }
 
 .full-card-preview.codex-card {
-  position: static;
+  position: relative;
+  top: auto;
   height: 100%;
 }
 
@@ -4627,6 +4863,13 @@ select:focus {
     width: auto;
     flex-wrap: nowrap;
     transform: none;
+  }
+
+  .archive-back-button {
+    top: 10px;
+    left: 10px;
+    width: 48px;
+    height: 48px;
   }
 
   .launch-nav .link-action,

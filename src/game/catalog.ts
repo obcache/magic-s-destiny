@@ -227,10 +227,11 @@ const standardCards: Array<Omit<CardDefinition, 'rarity'>> = [
     cost: 3,
     art: art.spore,
     role: 'song prayer',
-    tags: ['ability', 'song', 'swarm', 'debuff'],
-    text: 'Hum the brood hymn: create a Spore Shard and enemy units lose 1 strike next attack.',
+    tags: ['ability', 'song', 'swarm', 'shield', 'debuff'],
+    text: 'Hum the brood hymn: create a Spore Shard, add 3 shield, and enemy units lose 1 strike next attack.',
     effects: [
       { type: 'summonShard', name: 'Spore Shard', attack: 1, guard: 1, art: art.spore },
+      { type: 'shield', target: 'ownCore', amount: 3 },
       { type: 'debuffEnemies', attack: 1, turns: 1 },
     ],
   },

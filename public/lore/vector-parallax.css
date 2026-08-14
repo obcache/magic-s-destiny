@@ -46,6 +46,8 @@ body {
   margin: 0;
   min-height: 100vh;
   background:
+    linear-gradient(180deg, rgba(3, 6, 16, 0.58), rgba(3, 6, 16, 0.9)),
+    url("../assets/lore/vast-intersection.png") center / cover fixed no-repeat,
     radial-gradient(circle at 16% 8%, rgba(99, 231, 255, 0.18), transparent 30rem),
     radial-gradient(circle at 84% 18%, rgba(201, 156, 255, 0.14), transparent 27rem),
     radial-gradient(circle at 52% 110%, rgba(255, 213, 122, 0.10), transparent 36rem),
@@ -102,17 +104,37 @@ a:focus {
   position: fixed;
   z-index: 10;
   top: 18px;
-  right: 18px;
+  left: 18px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 54px;
   min-height: 42px;
-  padding: 9px 14px;
+  padding: 0;
   border: 1px solid rgba(99, 231, 255, 0.44);
   border-radius: 999px;
   background: rgba(8, 13, 29, 0.86);
   color: #ffffff;
   font-weight: 850;
+  line-height: 1;
   backdrop-filter: blur(14px);
+}
+
+.material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 1.45rem;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: "liga";
+  -webkit-font-feature-settings: "liga";
+  -webkit-font-smoothing: antialiased;
 }
 
 main,
