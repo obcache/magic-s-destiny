@@ -203,12 +203,45 @@ CREATE TABLE IF NOT EXISTS match_rewards (
   class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   won TINYINT(1) NOT NULL,
   rounds TINYINT UNSIGNED NOT NULL,
-  reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  reward_quantity INT UNSIGNED NOT NULL,
+  drop_awarded TINYINT(1) NOT NULL DEFAULT 1,
+  drop_reason VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'awarded',
+  drop_roll SMALLINT UNSIGNED NULL,
+  reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  reward_quantity INT UNSIGNED NOT NULL DEFAULT 0,
   rank_points INT UNSIGNED NOT NULL,
   created_at VARCHAR(32) NOT NULL,
   UNIQUE KEY match_rewards_user_match_unique (user_id, match_id),
   CONSTRAINT match_rewards_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS acquirable_assets (
+  asset_id VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  asset_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  slug VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  source_ref VARCHAR(160) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  metadata_json JSON NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NOT NULL,
+  UNIQUE KEY acquirable_assets_type_slug_unique (asset_type, slug),
+  KEY acquirable_assets_type_idx (asset_type, is_active),
+  KEY acquirable_assets_class_idx (class_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_entitlements (
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  asset_id VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  source VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'system',
+  granted_at VARCHAR(32) NOT NULL,
+  expires_at VARCHAR(32) NULL,
+  metadata_json JSON NULL,
+  PRIMARY KEY (user_id, asset_id),
+  KEY user_entitlements_asset_idx (asset_id),
+  KEY user_entitlements_expires_idx (expires_at),
+  CONSTRAINT user_entitlements_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT user_entitlements_asset_fk FOREIGN KEY (asset_id) REFERENCES acquirable_assets(asset_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS matchmaking_queue (
@@ -255,5 +288,5 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO schema_meta (meta_key, meta_value)
-VALUES ('schema_version', '8')
+VALUES ('schema_version', '9')
 ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value);

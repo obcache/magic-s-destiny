@@ -176,7 +176,8 @@ await page.getByRole('button', { name: /Open guest account menu/i }).click();
 await page.getByText('Google sign-in is not configured').waitFor();
 await page.getByRole('button', { name: 'Back to game' }).click();
 await page.getByRole('button', { name: 'Find Match' }).click();
-await page.getByText('Queued for matchmaking. Waiting pilots: 1.').waitFor();
+await page.locator('.pvp-mode .readiness-state').getByText('Queued for matchmaking. Waiting pilots: 1.').waitFor();
+await page.locator('.global-queue-badge').getByText('Queued for matchmaking. Waiting pilots: 1.').waitFor();
 await page.getByRole('button', { name: 'Leave Queue' }).click();
 await page.getByRole('button', { name: 'Find Match' }).click();
 await page.waitForFunction(() => {

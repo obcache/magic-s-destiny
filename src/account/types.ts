@@ -37,6 +37,19 @@ export interface PlayerDeck {
   updatedAt?: string;
 }
 
+export interface OwnedAsset {
+  assetId: string;
+  assetType: 'emblem' | 'deck' | 'background' | 'graphic_fragment' | 'subscription' | 'cosmetic' | string;
+  slug: string;
+  name: string;
+  classId: ClassId | null;
+  sourceRef: string | null;
+  source: string;
+  grantedAt: string;
+  expiresAt: string | null;
+  metadata: Record<string, unknown>;
+}
+
 export interface ClassDecks {
   default: PlayerDeck;
   custom: PlayerDeck | null;
@@ -77,6 +90,7 @@ export interface AccountProfile {
     pvp: SkillRating;
   };
   inventory: InventoryItem[];
+  entitlements: OwnedAsset[];
   decks: Record<ClassId, ClassDecks>;
   quests: PlayerQuest[];
   settings: UserSettings;
@@ -154,7 +168,9 @@ export interface AdminUserResponse {
 
 export interface MatchRewardResult {
   duplicate: boolean;
-  drop: { cardId: string; itemType?: 'card' | 'modifier'; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' };
+  dropAwarded: boolean;
+  dropReason: string;
+  drop: { cardId: string; itemType?: 'card' | 'modifier'; quantity: number; rarity: 'rare' | 'legendary' | 'exotic' } | null;
   rankPoints: number;
   completedQuestIds: string[];
   profile: AccountProfile;

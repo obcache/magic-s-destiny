@@ -35,7 +35,8 @@ $schema = (string) file_get_contents(__DIR__ . '/../api/schema.sql');
 $requiredTables = [
     'roles', 'users', 'sessions', 'oauth_accounts', 'oauth_nonces', 'auth_rate_limits', 'user_progress', 'user_settings',
     'inventory', 'decks', 'quests', 'user_class_quests', 'match_rewards', 'user_class_progress',
-    'leaderboard_entries', 'matchmaking_queue', 'matchmaking_matches', 'match_events', 'schema_meta',
+    'leaderboard_entries', 'matchmaking_queue', 'matchmaking_matches', 'match_events', 'acquirable_assets',
+    'user_entitlements', 'schema_meta',
 ];
 foreach ($requiredTables as $table) {
     check((bool) preg_match('/CREATE TABLE IF NOT EXISTS\s+' . preg_quote($table, '/') . '\s*\(/i', $schema), "Missing MySQL table: {$table}");
@@ -51,7 +52,11 @@ check(str_contains($schema, 'help_mode'), 'Settings schema must store Help Mode.
 check(str_contains($schema, 'auto_end_turn'), 'Settings schema must store Auto End Turn.');
 check(str_contains($schema, 'opponent_play_speed'), 'Settings schema must store opponent play speed.');
 check(str_contains($schema, 'modifier_ids_json'), 'Deck schema must store equipped modifier IDs.');
-check(str_contains($schema, "VALUES ('schema_version', '8')"), 'Schema version must be 8.');
+check(str_contains($schema, 'drop_awarded'), 'Match rewards schema must support no-drop match results.');
+check(str_contains($schema, 'reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NULL'), 'Match rewards must allow nullable reward cards.');
+check(str_contains($schema, 'acquirable_assets_type_slug_unique'), 'Acquirable assets must enforce type/slug uniqueness.');
+check(str_contains($schema, 'user_entitlements_asset_fk'), 'User entitlements must reference acquirable assets.');
+check(str_contains($schema, "VALUES ('schema_version', '9')"), 'Schema version must be 9.');
 
 $entryPoint = (string) file_get_contents(__DIR__ . '/../api/index.php');
 $requiredRoutes = [

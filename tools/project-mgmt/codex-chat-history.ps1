@@ -1,11 +1,11 @@
 param(
     [ValidateSet('inspect', 'search', 'export', 'compact', 'baseline', 'diagnose')]
-    [string]$Mode = 'inspect',
+    [string]$Mode = 'export',
 
     [string]$SearchTerm,
     [string]$SessionId,
     [string]$SessionPath,
-    [string]$StartMarker = 'Build space card game',
+    [string]$StartMarker = 'Vector Parallax - Mechanics',
     [string]$CodexRoot = (Join-Path $env:USERPROFILE '.codex'),
     [string]$OutDir,
 

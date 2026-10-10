@@ -572,6 +572,9 @@ button {
 
 .launch-nav .link-action {
   min-height: 60px;
+  background: rgba(5, 9, 23, 0.9);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(18px);
 }
 
 .launch-nav-tagline {
@@ -650,6 +653,11 @@ button {
   min-width: 0;
 }
 
+.cookie-consent-card .cookie-consent-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .cookie-consent-card strong {
   font-size: 0.98rem;
 }
@@ -660,7 +668,8 @@ button {
   line-height: 1.28;
 }
 
-.cookie-consent-card .primary-action {
+.cookie-consent-card .primary-action,
+.cookie-consent-card .secondary-action {
   min-height: 42px;
   padding-inline: 18px;
 }
@@ -817,7 +826,7 @@ button {
 }
 
 .app-shell {
-  min-height: 100vh;
+  min-height: 100dvh;
   position: relative;
   overflow-x: hidden;
   isolation: isolate;
@@ -859,6 +868,24 @@ button {
 
 .game-screen {
   position: relative;
+  min-height: 0;
+}
+
+@media (orientation: landscape) and (min-width: 901px) {
+  .app-shell:has(.game-screen) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .game-screen {
+    height: calc(100dvh - (clamp(14px, 2vw, 26px) * 2));
+    display: grid;
+    grid-template-rows: auto minmax(0, 650px) auto;
+    align-content: start;
+    gap: 10px;
+    overflow: hidden;
+  }
 }
 
 .battle-home-button {
@@ -957,6 +984,46 @@ button {
 .recast-action:focus-visible {
   border-color: var(--cyan);
   box-shadow: 0 0 0 3px rgba(97, 239, 255, 0.14), 0 14px 38px rgba(0, 0, 0, 0.3);
+}
+
+.combat-queue-badge,
+.global-queue-badge {
+  display: grid;
+  gap: 1px;
+  max-width: 260px;
+  min-height: 58px;
+  padding: 8px 11px;
+  border: 1px solid rgba(154, 255, 131, 0.42);
+  border-radius: 8px;
+  background: rgba(8, 28, 20, 0.82);
+  color: #dfffd8;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(16px);
+}
+
+.global-queue-badge {
+  position: fixed;
+  top: clamp(14px, 2vw, 26px);
+  right: clamp(14px, 2vw, 26px);
+  z-index: 45;
+  width: min(260px, calc(100vw - 110px));
+}
+
+.combat-queue-badge span,
+.global-queue-badge span {
+  color: #9aff83;
+  font-size: 0.61rem;
+  font-weight: 1000;
+  text-transform: uppercase;
+}
+
+.combat-queue-badge strong,
+.global-queue-badge strong {
+  overflow: hidden;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .title-band,
@@ -1459,7 +1526,7 @@ select:focus {
 .opponent-button-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) 64px;
-  gap: 10px;
+  gap: 9px;
 }
 
 .opponent-select-heading {
@@ -1778,12 +1845,19 @@ select:focus {
 }
 
 .hand-rail > .card-hover-anchor,
-.lane > .card-hover-anchor,
 .enemy-reveal-grid > .card-hover-anchor,
 .deck-thumb-grid > .card-hover-anchor,
 .available-card-grid > .card-hover-anchor,
 .inventory-grid > .card-hover-anchor,
 .quest-reward-cards > .card-hover-anchor {
+  height: 100%;
+}
+
+.lane > .card-hover-anchor {
+  min-height: 0;
+}
+
+.lane > .card-hover-anchor .unit-card {
   height: 100%;
 }
 
@@ -1881,7 +1955,7 @@ select:focus {
   grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
   gap: 14px;
   align-items: stretch;
-  height: clamp(540px, calc(100dvh - 300px), 650px);
+  height: 100%;
   min-height: 0;
 }
 
@@ -1890,7 +1964,7 @@ select:focus {
   min-height: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(132px, 0.9fr) auto minmax(190px, 1.1fr) auto;
+  grid-template-rows: 54px minmax(142px, 0.95fr) 40px minmax(148px, 1.05fr) 54px;
   gap: 9px;
   padding: 10px;
   border-radius: 8px;
@@ -1901,7 +1975,7 @@ select:focus {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 62px;
+  min-height: 54px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--accent), var(--line) 50%);
   background:
@@ -1916,8 +1990,8 @@ select:focus {
 }
 
 .core-panel img {
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   border-radius: 6px;
 }
 
@@ -1958,11 +2032,11 @@ select:focus {
   grid-template-columns: repeat(5, minmax(112px, 1fr));
   gap: 8px;
   align-items: stretch;
-  min-height: 132px;
+  min-height: 142px;
 }
 
 .player-lane {
-  min-height: 190px;
+  min-height: 148px;
 }
 
 .lane.empty {
@@ -1987,7 +2061,7 @@ select:focus {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 42px;
+  min-height: 40px;
   border-radius: 8px;
   border: 1px solid rgba(255, 211, 110, 0.28);
   background: linear-gradient(90deg, rgba(97, 239, 255, 0.12), rgba(255, 211, 110, 0.12), rgba(255, 147, 86, 0.12));
@@ -2139,10 +2213,10 @@ select:focus {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 7px;
+  padding: 6px;
   background: rgba(6, 10, 24, 0.82);
   display: grid;
-  grid-template-rows: minmax(68px, 1fr) auto auto auto;
+  grid-template-rows: minmax(58px, 1fr) auto auto auto;
   gap: 6px;
   text-align: left;
 }
@@ -2162,7 +2236,7 @@ select:focus {
 
 .unit-card img {
   width: 100%;
-  height: 78px;
+  height: 68px;
   border-radius: 6px;
   object-position: center 18%;
 }
@@ -2438,7 +2512,7 @@ select:focus {
 .hand-panel {
   margin-top: 10px;
   display: grid;
-  grid-template-columns: minmax(170px, 220px) 1fr;
+  grid-template-columns: minmax(138px, 172px) 1fr;
   gap: 12px;
   padding: 12px;
   border-radius: 8px;
@@ -2446,8 +2520,14 @@ select:focus {
 
 .hand-summary {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   align-content: center;
+}
+
+.hand-summary .primary-action {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 14px;
 }
 
 .hand-rail {
@@ -2462,13 +2542,13 @@ select:focus {
 .hand-card {
   position: relative;
   min-width: 142px;
-  min-height: 210px;
+  min-height: 190px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 8px;
   background: linear-gradient(180deg, rgba(12, 21, 45, 0.94), rgba(7, 10, 23, 0.96));
   padding: 8px;
   display: grid;
-  grid-template-rows: 78px auto auto 1fr auto;
+  grid-template-rows: 68px auto auto 1fr auto;
   gap: 6px;
   text-align: left;
   cursor: pointer;
@@ -2499,7 +2579,7 @@ select:focus {
 
 .hand-card img {
   width: 100%;
-  height: 78px;
+  height: 68px;
   border-radius: 6px;
   object-position: center 18%;
 }
@@ -2596,6 +2676,12 @@ select:focus {
 .card-rarity.rare,
 .rarity-label.rare {
   background: #1976d2;
+}
+
+.card-rarity.standard,
+.rarity-label.standard {
+  background: #6f7582;
+  color: #f5f7fb;
 }
 
 .card-rarity.legendary,
@@ -3157,13 +3243,14 @@ select:focus {
 .profile-error-banner {
   position: absolute;
   top: 24px;
-  left: min(420px, 38%);
-  right: 44px;
+  left: auto;
+  right: 150px;
   z-index: 12;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: min(720px, calc(100% - 240px));
   min-height: 40px;
   padding: 8px 10px 8px 14px;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32);
@@ -3382,8 +3469,62 @@ select:focus {
 
 .inventory-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+
+.inventory-toolbar {
+  display: grid;
+  grid-template-columns: minmax(260px, 520px) auto;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.icon-toggle {
+  display: flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.icon-toggle button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.icon-toggle button.active,
+.icon-toggle button:hover,
+.icon-toggle button:focus-visible {
+  background: rgba(97, 239, 255, 0.14);
+  color: #ffffff;
+  outline: none;
+}
+
+.inventory-full-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.inventory-full-item {
+  position: relative;
+  min-width: 0;
+}
+
+.inventory-full-preview {
+  position: relative;
+  top: auto;
+  height: 100%;
 }
 
 .inventory-card,
@@ -3441,15 +3582,20 @@ select:focus {
   white-space: nowrap;
 }
 
-.inventory-card.focused-drop {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 2px rgba(255, 211, 110, 0.26), 0 0 28px rgba(255, 211, 110, 0.14);
-}
-
 .class-tabs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  align-items: stretch;
+  padding: 8px 0;
+  margin: -8px 0;
+  background:
+    linear-gradient(180deg, rgba(6, 8, 20, 0.98), rgba(6, 8, 20, 0.86)),
+    radial-gradient(circle at 20% 0%, rgba(97, 239, 255, 0.08), transparent 36%);
+  backdrop-filter: blur(14px);
 }
 
 .class-tab-split,
@@ -3457,6 +3603,7 @@ select:focus {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  flex: 0 1 360px;
   min-height: 50px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -3468,7 +3615,7 @@ select:focus {
 }
 
 .class-tab-split {
-  grid-template-columns: minmax(0, 4fr) minmax(42px, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .class-tabs button {
@@ -3481,7 +3628,7 @@ select:focus {
 .class-filter-button,
 .class-tabs > button {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   min-height: 50px;
@@ -3490,14 +3637,32 @@ select:focus {
   text-align: left;
 }
 
-.class-play-button {
-  height: 100%;
-  min-height: 50px;
+.class-action-buttons {
   display: grid;
-  place-items: center;
+  grid-template-columns: repeat(2, minmax(58px, 1fr));
+  align-self: stretch;
+  min-width: 128px;
   border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.class-play-button {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   background: linear-gradient(135deg, rgba(97, 239, 255, 0.1), rgba(255, 211, 110, 0.12));
   color: var(--gold);
+  text-transform: uppercase;
+}
+
+.class-play-button + .class-play-button {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.class-play-button .material-symbols-outlined {
+  font-size: 1rem;
+  line-height: 1;
 }
 
 .class-play-button:hover,
@@ -3512,6 +3677,22 @@ select:focus {
 .class-tabs > button.active {
   border-color: var(--cyan);
   color: #ffffff;
+}
+
+.class-tab-split.has-claim {
+  border-color: rgba(154, 255, 131, 0.72);
+  box-shadow: 0 0 20px rgba(154, 255, 131, 0.14), inset 0 0 18px rgba(154, 255, 131, 0.05);
+}
+
+.class-tab-split.has-claim .class-filter-button::after {
+  content: "claim ready";
+  justify-self: end;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(154, 255, 131, 0.16);
+  color: #dfffd8;
+  font-size: 0.58rem;
+  text-transform: uppercase;
 }
 
 .class-tabs .convergence-tab {
@@ -4237,8 +4418,6 @@ select:focus {
   background:
     radial-gradient(circle at 18px 18px, rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
     radial-gradient(circle at calc(100% - 18px) 18px, rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
-    radial-gradient(circle at 18px calc(100% - 18px), rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
-    radial-gradient(circle at calc(100% - 18px) calc(100% - 18px), rgba(97, 239, 255, 0.9) 0 3px, rgba(255, 211, 110, 0.9) 3px 4px, transparent 5px),
     linear-gradient(90deg, transparent 6%, rgba(255, 211, 110, 0.82) 18%, rgba(97, 239, 255, 0.52) 50%, rgba(255, 211, 110, 0.82) 82%, transparent 94%) top / 100% 2px no-repeat,
     linear-gradient(90deg, transparent 6%, rgba(255, 211, 110, 0.76) 18%, rgba(97, 239, 255, 0.48) 50%, rgba(255, 211, 110, 0.76) 82%, transparent 94%) bottom / 100% 2px no-repeat,
     linear-gradient(180deg, transparent 6%, rgba(255, 211, 110, 0.72) 18%, rgba(97, 239, 255, 0.44) 50%, rgba(255, 211, 110, 0.72) 82%, transparent 94%) left / 2px 100% no-repeat,
@@ -4258,6 +4437,7 @@ select:focus {
 
 .global-card-hover-preview {
   position: fixed;
+  display: block;
   z-index: 90;
   top: 88px;
   right: 22px;
@@ -4269,18 +4449,33 @@ select:focus {
   transition: opacity 130ms ease, transform 130ms ease;
 }
 
+.card-hover-anchor.follow-cursor .global-card-hover-preview {
+  top: var(--hover-y, 88px);
+  right: auto;
+  left: var(--hover-x, 22px);
+  transform: translateY(8px) scale(0.98);
+}
+
 .card-hover-anchor:hover .global-card-hover-preview,
 .card-hover-anchor:focus-within .global-card-hover-preview {
   opacity: 1;
   transform: translateX(0) scale(1);
 }
 
+.card-hover-anchor.follow-cursor:hover .global-card-hover-preview {
+  transform: translateY(0) scale(1);
+}
+
 .global-card-hover-preview .deck-card-preview {
   position: static;
-  max-height: calc(100dvh - 112px);
+  max-height: calc(100dvh - 24px);
   overflow: auto;
   border-color: rgba(97, 239, 255, 0.5);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.07), transparent 18%, rgba(0, 0, 0, 0.16) 74%),
+    linear-gradient(160deg, rgba(18, 29, 47, 0.995), rgba(4, 8, 17, 0.995));
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.58), 0 0 34px rgba(97, 239, 255, 0.14);
+  backdrop-filter: blur(18px);
 }
 
 .full-card-preview.codex-card {
@@ -4307,31 +4502,67 @@ select:focus {
 }
 
 .deck-preview-cost {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 50%;
-  background: rgba(3, 12, 24, 0.9);
-  color: #ffffff;
-  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  color: var(--gold);
+  font-size: 1.12rem;
   font-weight: 1000;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  text-transform: uppercase;
+}
+
+.deck-preview-cost .material-symbols-outlined {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.deck-preview-cost.passive-mark {
+  color: var(--cyan);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
 }
 
 .deck-preview-body {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
+  min-height: 260px;
   padding: 14px 18px 18px;
 }
 
 .deck-preview-heading {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 8px;
+}
+
+.deck-preview-bottom {
+  position: relative;
+  align-self: end;
+  display: grid;
+  gap: 12px;
+}
+
+.deck-preview-bottom::before,
+.deck-preview-bottom::after {
+  content: "";
+  position: absolute;
+  bottom: 29px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--gold);
+  box-shadow: inset 0 0 0 2px rgba(97, 239, 255, 0.65), 0 0 12px rgba(255, 211, 110, 0.24);
+}
+
+.deck-preview-bottom::before {
+  left: 0;
+}
+
+.deck-preview-bottom::after {
+  right: 0;
 }
 
 .deck-preview-heading small,
@@ -4382,7 +4613,7 @@ select:focus {
 
 .deck-preview-meta {
   justify-content: space-between;
-  padding-top: 10px;
+  padding: 10px 18px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -4398,9 +4629,9 @@ select:focus {
 
 .quest-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 245px;
-  gap: 15px;
-  padding: 14px;
+  grid-template-columns: minmax(280px, 1fr) minmax(360px, 0.92fr);
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.035);
@@ -4434,21 +4665,32 @@ select:focus {
 
 .quest-reward {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
-  align-content: center;
+  align-items: center;
+  min-width: 0;
 }
 
 .quest-reward-cards {
-  display: grid;
+  display: flex;
   gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.quest-reward-cards > .card-hover-anchor {
+  flex: 0 0 auto;
+  height: auto;
 }
 
 .quest-reward-card {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 38px minmax(92px, 1fr);
+  gap: 7px;
   align-items: center;
-  min-width: 0;
+  width: min(190px, 46vw);
+  min-width: 156px;
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -4470,8 +4712,8 @@ select:focus {
 }
 
 .quest-reward-card img {
-  width: 46px;
-  height: 46px;
+  width: 38px;
+  height: 38px;
   border-radius: 6px;
   object-fit: cover;
   object-position: center 18%;
@@ -4479,12 +4721,19 @@ select:focus {
 
 .quest-reward-card > span {
   display: grid;
+  min-width: 0;
   font-size: 0.78rem;
   font-weight: 900;
+  line-height: 1.12;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quest-reward-card small {
   color: var(--soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-transform: uppercase;
 }
 
@@ -4492,10 +4741,11 @@ select:focus {
   color: var(--soft);
   font-size: 0.75rem;
   font-weight: 900;
+  white-space: nowrap;
 }
 
 .quest-reward-summary-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 140;
   display: grid;
@@ -4591,9 +4841,15 @@ select:focus {
   gap: 12px;
 }
 
+.lore-access-section {
+  height: calc(100dvh - 48px);
+  min-height: 0;
+  grid-template-rows: auto minmax(520px, 1fr);
+}
+
 .embedded-lorebook {
   width: 100%;
-  height: min(760px, calc(100dvh - 128px));
+  height: 100%;
   min-height: 520px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -4677,6 +4933,36 @@ select:focus {
 .settings-row.slider-row input[type="range"] {
   width: min(280px, 42vw);
   height: auto;
+}
+
+@media (orientation: landscape) and (min-width: 1121px) {
+  .hand-panel {
+    height: min(280px, 30dvh);
+    min-height: 220px;
+    margin-top: 0;
+    overflow: hidden;
+  }
+
+  .hand-rail {
+    height: 100%;
+    min-height: 0;
+    overflow-y: hidden;
+  }
+
+  .hand-card {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: 68px auto auto minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+
+  .hand-card .card-text {
+    min-height: 0;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
 }
 
 @media (max-width: 1240px) {
@@ -5710,5 +5996,147 @@ select:focus {
   .quest-reward-card img {
     width: 44px;
     height: 44px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 901px) and (max-height: 820px) {
+  .game-screen {
+    grid-template-rows: 52px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .game-topbar {
+    height: 52px;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+
+  .game-topbar h1 {
+    font-size: clamp(1.55rem, 2.8vw, 2.9rem);
+  }
+
+  .battle-layout {
+    height: 100%;
+  }
+
+  .arena-panel {
+    grid-template-rows: 48px minmax(92px, 0.85fr) 36px minmax(128px, 1fr) 48px;
+    gap: 6px;
+    padding: 8px;
+    overflow: hidden;
+  }
+
+  .core-panel {
+    min-height: 48px;
+    gap: 8px;
+    padding: 5px;
+  }
+
+  .core-panel img {
+    width: 38px;
+    height: 38px;
+  }
+
+  .core-panel span:first-of-type {
+    min-width: 132px;
+  }
+
+  .core-panel strong,
+  .core-panel small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .core-stat {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+
+  .lane {
+    min-height: 92px;
+    gap: 6px;
+  }
+
+  .player-lane {
+    min-height: 128px;
+  }
+
+  .turn-ribbon {
+    min-height: 36px;
+    font-size: 0.88rem;
+  }
+
+  .unit-card {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: minmax(42px, 1fr) auto auto;
+    gap: 4px;
+    padding: 5px;
+    overflow: hidden;
+  }
+
+  .unit-card img {
+    height: 48px;
+  }
+
+  .unit-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.86rem;
+  }
+
+  .unit-stats {
+    font-size: 0.8rem;
+  }
+
+  .unit-flags {
+    display: none;
+  }
+
+  .hand-panel {
+    height: min(214px, 27dvh);
+    min-height: 190px;
+    margin-top: 0;
+    grid-template-columns: minmax(128px, 158px) 1fr;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .hand-summary {
+    gap: 8px;
+  }
+
+  .hand-summary .primary-action {
+    min-height: 40px;
+  }
+
+  .hand-rail {
+    grid-template-columns: repeat(7, minmax(126px, 1fr));
+    gap: 8px;
+    padding-top: 6px;
+  }
+
+  .hand-card {
+    min-width: 126px;
+    min-height: 178px;
+    grid-template-rows: 60px auto auto 1fr auto;
+    gap: 4px;
+    padding: 7px;
+  }
+
+  .hand-card img {
+    height: 60px;
+  }
+
+  .card-title {
+    font-size: 0.88rem;
+  }
+
+  .card-role,
+  .card-text,
+  .card-footer {
+    font-size: 0.66rem;
   }
 }

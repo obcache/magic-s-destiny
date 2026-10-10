@@ -312,6 +312,44 @@ await profileContent.getByText('1 bonus cards').waitFor();
 await profileContent.getByRole('button', { name: 'All Vectors' }).click();
 await desktop.screenshot({ path: path.join(outDir, 'desktop-inventory.png') });
 
+const lastInventoryCard = desktop.locator('.inventory-card').last();
+await lastInventoryCard.hover({ position: { x: 40, y: 60 } });
+await desktop.locator('.global-card-hover-preview').last().waitFor({ state: 'visible' });
+const hoverPreviewBounds = await desktop.locator('.global-card-hover-preview').last().evaluate((element) => {
+  const bounds = element.getBoundingClientRect();
+  return {
+    top: bounds.top,
+    right: bounds.right,
+    bottom: bounds.bottom,
+    left: bounds.left,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+  };
+});
+if (
+  hoverPreviewBounds.top < 0 ||
+  hoverPreviewBounds.left < 0 ||
+  hoverPreviewBounds.right > hoverPreviewBounds.viewportWidth ||
+  hoverPreviewBounds.bottom > hoverPreviewBounds.viewportHeight
+) {
+  throw new Error(`Inventory hover preview escaped the viewport: ${JSON.stringify(hoverPreviewBounds)}`);
+}
+await desktop.screenshot({ path: path.join(outDir, 'desktop-inventory-hover.png') });
+
+await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'lore' }).click();
+await desktop.getByRole('heading', { name: 'Vast Codex' }).waitFor();
+const loreGeometry = await desktop.evaluate(() => {
+  const content = document.querySelector('.profile-content')?.getBoundingClientRect();
+  const frame = document.querySelector('.embedded-lorebook')?.getBoundingClientRect();
+  return content && frame
+    ? { frameHeight: frame.height, bottomGap: content.bottom - frame.bottom }
+    : null;
+});
+if (!loreGeometry || loreGeometry.frameHeight <= 760 || loreGeometry.bottomGap > 32) {
+  throw new Error(`Embedded lore reader did not fill the available profile height: ${JSON.stringify(loreGeometry)}`);
+}
+await desktop.screenshot({ path: path.join(outDir, 'desktop-lore.png') });
+
 await desktop.locator('.profile-sidebar nav button').filter({ hasText: 'decks' }).click();
 await desktop.getByRole('heading', { name: 'Deck forge' }).waitFor();
 await desktop.getByLabel('Saved deck').selectOption({ label: 'Burst Vault' });
@@ -414,6 +452,8 @@ console.log(
       bottomAlignment,
       inspectedRewardCards: ['Helios Paragon', 'Singularity Crown'],
       inventoryFilterVerified: true,
+      hoverPreviewBounds,
+      loreGeometry,
       brokenRewardImages,
       mobileDialog,
     },

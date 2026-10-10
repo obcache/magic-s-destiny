@@ -143,6 +143,45 @@ const guardedLabel = await guardedCore.getAttribute('aria-label');
 if (!guardedLabel?.includes('guarded by units')) {
   throw new Error(`Guarded core did not expose a clear accessible state: ${guardedLabel}`);
 }
+async function measureDesktopGeometry() {
+  return page.evaluate(() => {
+    const enemyLane = document.querySelector('.enemy-lane')?.getBoundingClientRect();
+    const ribbon = document.querySelector('.turn-ribbon')?.getBoundingClientRect();
+    const playerLane = document.querySelector('.player-lane')?.getBoundingClientRect();
+    const arena = document.querySelector('.arena-panel')?.getBoundingClientRect();
+    const hand = document.querySelector('.hand-panel')?.getBoundingClientRect();
+    return enemyLane && ribbon && playerLane && arena && hand
+      ? {
+          enemyToRibbon: ribbon.top - enemyLane.bottom,
+          ribbonToPlayer: playerLane.top - ribbon.bottom,
+          arenaToHand: hand.top - arena.bottom,
+        }
+      : null;
+  });
+}
+
+const desktopGeometries = {};
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 1366, height: 900 },
+  { width: 1920, height: 993 },
+  { width: 2560, height: 1440 },
+]) {
+  await page.setViewportSize(viewport);
+  await page.waitForTimeout(50);
+  const geometry = await measureDesktopGeometry();
+  const key = `${viewport.width}x${viewport.height}`;
+  desktopGeometries[key] = geometry;
+  if (
+    !geometry ||
+    geometry.enemyToRibbon < 0 ||
+    geometry.ribbonToPlayer < 0 ||
+    geometry.arenaToHand < 0 ||
+    geometry.arenaToHand > 20
+  ) {
+    throw new Error(`Desktop battlefield geometry is inconsistent at ${key}: ${JSON.stringify(geometry)}`);
+  }
+}
 if (errors.length > 0) {
   throw new Error(`Browser errors: ${errors.join(' | ')}`);
 }
@@ -178,6 +217,7 @@ console.log(
       retainedUnusedCards: retainedInstanceIds.length,
       visibleCardKinds: cardKinds,
       guardedCoreDisabled: true,
+      desktopGeometries,
     },
     null,
     2,

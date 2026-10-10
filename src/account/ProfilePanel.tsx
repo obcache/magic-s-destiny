@@ -16,7 +16,7 @@ type ClaimedRewardPreview = {
 };
 const newDeckValue = '__new_deck__';
 const profileAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
-const allVectorsPortrait = profileAssetUrl('assets/art/all-vectors.svg');
+const allVectorsPortrait = profileAssetUrl('assets/art/all-vectors.png');
 export interface ProfileDestination {
   key: number;
   tab: ProfileTab;
@@ -55,11 +55,13 @@ export function AccountExperience({
   guestAvatar,
   destination,
   onPracticeClass,
+  onQueueClass,
 }: {
   account: AccountController;
   guestAvatar: string;
   destination?: ProfileDestination | null;
   onPracticeClass?: (classId: ClassId) => void;
+  onQueueClass?: (classId: ClassId) => void;
 }) {
   const [open, setOpen] = useState(false);
   const profile = account.profile;
@@ -109,7 +111,7 @@ export function AccountExperience({
               <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
             </button>
             {profile ? (
-              <ProfileWorkspace account={account} guestAvatar={guestAvatar} destination={destination} onPracticeClass={onPracticeClass} onClose={() => setOpen(false)} />
+              <ProfileWorkspace account={account} guestAvatar={guestAvatar} destination={destination} onPracticeClass={onPracticeClass} onQueueClass={onQueueClass} onClose={() => setOpen(false)} />
             ) : (
               <AuthWorkspace account={account} guestAvatar={guestAvatar} />
             )}
@@ -214,12 +216,14 @@ function ProfileWorkspace({
   guestAvatar,
   destination,
   onPracticeClass,
+  onQueueClass,
   onClose,
 }: {
   account: AccountController;
   guestAvatar: string;
   destination?: ProfileDestination | null;
   onPracticeClass?: (classId: ClassId) => void;
+  onQueueClass?: (classId: ClassId) => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<ProfileTab>(destination?.tab ?? 'overview');
@@ -275,14 +279,15 @@ function ProfileWorkspace({
           </div>
         ) : null}
         {tab === 'overview' ? <OverviewPanel account={account} guestAvatar={guestAvatar} /> : null}
-        {tab === 'inventory' ? <InventoryPanel account={account} classScope={classScope} setClassScope={setClassScope} focusItemId={destination?.itemId} onPracticeClass={onPracticeClass} onClose={onClose} /> : null}
-        {tab === 'decks' ? <DeckPanel account={account} classScope={classScope} setClassScope={setClassScope} onPracticeClass={onPracticeClass} onClose={onClose} /> : null}
+        {tab === 'inventory' ? <InventoryPanel account={account} classScope={classScope} setClassScope={setClassScope} focusItemId={destination?.itemId} onPracticeClass={onPracticeClass} onQueueClass={onQueueClass} onClose={onClose} /> : null}
+        {tab === 'decks' ? <DeckPanel account={account} classScope={classScope} setClassScope={setClassScope} onPracticeClass={onPracticeClass} onQueueClass={onQueueClass} onClose={onClose} /> : null}
         {tab === 'quests' ? (
           <QuestPanel
             account={account}
             classScope={classScope}
             setClassScope={setClassScope}
             onPracticeClass={onPracticeClass}
+            onQueueClass={onQueueClass}
             onClose={onClose}
             onOpenDeckBuilder={(classId) => {
               setClassScope(classId);
@@ -450,7 +455,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function LoreAccessPanel() {
   return (
-    <section className="profile-section">
+    <section className="profile-section lore-access-section">
       <header className="section-heading">
         <div><p className="eyebrow">Vast archive</p><h2>Vast Codex</h2></div>
       </header>
@@ -541,6 +546,8 @@ function ClassScopeTabs({
   includeConvergence = false,
   label,
   onPracticeClass,
+  onQueueClass,
+  highlightClasses = [],
   onClose,
 }: {
   value: ClassScope;
@@ -548,6 +555,8 @@ function ClassScopeTabs({
   includeConvergence?: boolean;
   label: string;
   onPracticeClass?: (classId: ClassId) => void;
+  onQueueClass?: (classId: ClassId) => void;
+  highlightClasses?: ClassId[];
   onClose?: () => void;
 }) {
   function startPractice(classId: ClassId) {
@@ -555,23 +564,43 @@ function ClassScopeTabs({
     onClose?.();
   }
 
+  function queueForPvp(classId: ClassId) {
+    onChange(classId);
+    onQueueClass?.(classId);
+  }
+
   return (
     <div className="class-tabs" aria-label={label}>
       {classes.map((classDef) => (
-        <div className={`class-tab-split ${value === classDef.id ? 'active' : ''}`} key={classDef.id}>
+        <div className={`class-tab-split ${value === classDef.id ? 'active' : ''} ${highlightClasses.includes(classDef.id) ? 'has-claim' : ''}`} key={classDef.id}>
           <button type="button" className="class-filter-button" onClick={() => onChange(classDef.id)}>
             <img src={classDef.portrait} alt="" /><span>{classDef.name}</span>
           </button>
-          {onPracticeClass ? (
-            <button
-              type="button"
-              className="class-play-button"
-              onClick={() => startPractice(classDef.id)}
-              aria-label={`Start AI match as ${classDef.name}`}
-              title={`Start AI match as ${classDef.name}`}
-            >
-              <span aria-hidden="true">▶</span>
-            </button>
+          {onPracticeClass || onQueueClass ? (
+            <div className="class-action-buttons">
+              {onPracticeClass ? (
+                <button
+                  type="button"
+                  className="class-play-button pve"
+                  onClick={() => startPractice(classDef.id)}
+                  aria-label={`Start AI match as ${classDef.name} for PvE`}
+                  title={`Start PvE match as ${classDef.name}`}
+                >
+                  <span>pve</span><span className="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                </button>
+              ) : null}
+              {onQueueClass ? (
+                <button
+                  type="button"
+                  className="class-play-button pvp"
+                  onClick={() => queueForPvp(classDef.id)}
+                  aria-label={`Queue for PvP as ${classDef.name}`}
+                  title={`Queue for PvP as ${classDef.name}`}
+                >
+                  <span>pvp</span><span className="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ))}
@@ -590,6 +619,7 @@ function InventoryPanel({
   setClassScope,
   focusItemId,
   onPracticeClass,
+  onQueueClass,
   onClose,
 }: {
   account: AccountController;
@@ -597,10 +627,26 @@ function InventoryPanel({
   setClassScope: (value: ClassScope) => void;
   focusItemId?: string;
   onPracticeClass?: (classId: ClassId) => void;
+  onQueueClass?: (classId: ClassId) => void;
   onClose?: () => void;
 }) {
   const inventory = account.profile!.inventory;
-  const filteredInventory = classScope === 'convergence' ? inventory : inventory.filter((item) => (cardById[item.cardId] ?? modifierById[item.cardId])?.classId === classScope);
+  const [search, setSearch] = useState('');
+  const [layout, setLayout] = useState<'compact' | 'cards'>('compact');
+  const filteredInventory = (classScope === 'convergence' ? inventory : inventory.filter((item) => (cardById[item.cardId] ?? modifierById[item.cardId])?.classId === classScope))
+    .filter((item) => {
+      const found = cardById[item.cardId] ?? modifierById[item.cardId];
+      const query = search.trim().toLowerCase();
+      if (!query || !found) return true;
+      return [
+        found.name,
+        found.role,
+        found.rarity,
+        found.classId,
+        'kind' in found ? found.kind : '',
+        found.tags.join(' '),
+      ].join(' ').toLowerCase().includes(query);
+    });
   const filteredTotal = filteredInventory.reduce((sum, item) => sum + item.quantity, 0);
 
   useEffect(() => {
@@ -615,9 +661,38 @@ function InventoryPanel({
         <div><p className="eyebrow">Recovered matter</p><h2>Inventory</h2></div>
         <span className="access-badge">{filteredTotal} bonus cards</span>
       </header>
-      <ClassScopeTabs value={classScope} onChange={setClassScope} includeConvergence label="Inventory class filter" onPracticeClass={onPracticeClass} onClose={onClose} />
+      <ClassScopeTabs value={classScope} onChange={setClassScope} includeConvergence label="Inventory class filter" onPracticeClass={onPracticeClass} onQueueClass={onQueueClass} onClose={onClose} />
+      <div className="inventory-toolbar">
+        <label>
+          Search inventory
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="name, rarity, role, tag..." />
+        </label>
+        <div className="icon-toggle" aria-label="Inventory layout">
+          <button type="button" className={layout === 'compact' ? 'active' : ''} onClick={() => setLayout('compact')} aria-label="Compact inventory list" title="Compact list">
+            <span className="material-symbols-outlined" aria-hidden="true">view_list</span>
+          </button>
+          <button type="button" className={layout === 'cards' ? 'active' : ''} onClick={() => setLayout('cards')} aria-label="Full card inventory grid" title="Full cards">
+            <span className="material-symbols-outlined" aria-hidden="true">grid_view</span>
+          </button>
+        </div>
+      </div>
       {filteredInventory.length === 0 ? (
-        <div className="profile-empty"><strong>No drops recovered yet.</strong><span>Complete matches and quests to expand custom deck options.</span></div>
+        <div className="profile-empty"><strong>No matching drops recovered.</strong><span>Adjust search or class filters to widen the recovered matter list.</span></div>
+      ) : layout === 'cards' ? (
+        <div className="inventory-full-grid">
+          {filteredInventory.map((item) => {
+            const card = cardById[item.cardId];
+            const modifier = modifierById[item.cardId];
+            const previewItem = card ?? modifier;
+            if (!previewItem) return null;
+            return (
+              <div className="inventory-full-item" data-inventory-item={item.cardId} key={item.cardId}>
+                <b className="item-count-badge">x{item.quantity}</b>
+                <FullItemPreview item={previewItem} className="inventory-full-preview" />
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="inventory-grid">
           {filteredInventory.map((item) => {
@@ -626,7 +701,7 @@ function InventoryPanel({
             if (!card && !modifier) return null;
             const content = (
               <article
-                className={`inventory-card ${card?.rarity ?? modifier!.rarity} ${modifier ? 'modifier-item' : ''} ${focusItemId === item.cardId ? 'focused-drop' : ''}`}
+                className={`inventory-card ${card?.rarity ?? modifier!.rarity} ${modifier ? 'modifier-item' : ''}`}
                 data-inventory-item={item.cardId}
               >
                 <b className="item-count-badge">x{item.quantity}</b>
@@ -637,15 +712,21 @@ function InventoryPanel({
                   <strong>{(card ?? modifier)!.name}</strong>
                   <span>
                     {card ? <b className={`type-label ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</b> : <b className={`type-label ${modifier!.kind}`}>{modifier!.kind === 'study' ? 'Study' : modifier!.kind === 'gene-mod' ? 'Gene Mod' : 'Artifact'}</b>}
-                    <b className={`rarity-label ${(card ?? modifier)!.rarity}`}>{(card ?? modifier)!.rarity === 'standard' ? 'Standard Issue' : (card ?? modifier)!.rarity}</b>
+                    <b className={`rarity-label ${(card ?? modifier)!.rarity}`}>{(card ?? modifier)!.rarity === 'standard' ? 'Common' : (card ?? modifier)!.rarity}</b>
                     {(card ?? modifier)!.role}
                   </span>
                 </div>
               </article>
             );
-            if (modifier) return <div key={item.cardId}>{content}</div>;
+            if (modifier) {
+              return (
+                <ItemHoverPreview item={modifier} followCursor key={item.cardId}>
+                  {content}
+                </ItemHoverPreview>
+              );
+            }
             return (
-              <CardHoverPreview card={card} key={item.cardId}>
+              <CardHoverPreview card={card} followCursor key={item.cardId}>
                 {content}
               </CardHoverPreview>
             );
@@ -661,12 +742,14 @@ function DeckPanel({
   classScope,
   setClassScope,
   onPracticeClass,
+  onQueueClass,
   onClose,
 }: {
   account: AccountController;
   classScope: ClassScope;
   setClassScope: (value: ClassScope) => void;
   onPracticeClass?: (classId: ClassId) => void;
+  onQueueClass?: (classId: ClassId) => void;
   onClose?: () => void;
 }) {
   const profile = account.profile!;
@@ -796,7 +879,7 @@ function DeckPanel({
         <div><p className="eyebrow">Class loadouts</p><h2>Deck forge</h2></div>
         <span className={`deck-count ${editingCards.length === requiredSize ? 'ready' : ''}`}>{editingCards.length}/{requiredSize}</span>
       </header>
-      <ClassScopeTabs value={selectedClass} onChange={setClassScope} label="Deck class" onPracticeClass={onPracticeClass} onClose={onClose} />
+      <ClassScopeTabs value={selectedClass} onChange={setClassScope} label="Deck class" onPracticeClass={onPracticeClass} onQueueClass={onQueueClass} onClose={onClose} />
       <div className="deck-toolbar">
         <label>
           Saved deck
@@ -1393,6 +1476,7 @@ function QuestPanel({
   classScope,
   setClassScope,
   onPracticeClass,
+  onQueueClass,
   onClose,
   onOpenDeckBuilder,
 }: {
@@ -1400,6 +1484,7 @@ function QuestPanel({
   classScope: ClassScope;
   setClassScope: (value: ClassScope) => void;
   onPracticeClass?: (classId: ClassId) => void;
+  onQueueClass?: (classId: ClassId) => void;
   onClose?: () => void;
   onOpenDeckBuilder: (classId: ClassId, itemId?: string) => void;
 }) {
@@ -1407,6 +1492,9 @@ function QuestPanel({
   const [claimMessage, setClaimMessage] = useState('');
   const [claimReveal, setClaimReveal] = useState<{ rewards: ClaimedRewardPreview[]; source: string; classId: ClassId; rankPoints: number } | null>(null);
   const visibleQuests = classScope === 'convergence' ? quests : quests.filter((quest) => quest.classId === classScope);
+  const claimReadyClasses = classes
+    .filter((classDef) => quests.some((quest) => quest.classId === classDef.id && quest.complete && !quest.claimed))
+    .map((classDef) => classDef.id);
 
   async function claim(questId: string, classId: ClassId) {
     try {
@@ -1443,7 +1531,7 @@ function QuestPanel({
   return (
     <section className="profile-section">
       <header className="section-heading"><div><p className="eyebrow">Active directives</p><h2>Quests</h2></div></header>
-      <ClassScopeTabs value={classScope} onChange={setClassScope} includeConvergence label="Quest class filter" onPracticeClass={onPracticeClass} onClose={onClose} />
+      <ClassScopeTabs value={classScope} onChange={setClassScope} includeConvergence label="Quest class filter" onPracticeClass={onPracticeClass} onQueueClass={onQueueClass} highlightClasses={claimReadyClasses} onClose={onClose} />
       {claimMessage ? <p className="reward-message">{claimMessage}</p> : null}
       <div className="quest-list">
         {visibleQuests.map((quest) => {
@@ -1469,7 +1557,7 @@ function QuestPanel({
                       </div>
                     );
                     return (
-                      <ItemHoverPreview item={rewardCard ?? rewardModifier} key={reward.cardId}>
+                      <ItemHoverPreview item={rewardCard ?? rewardModifier} followCursor key={reward.cardId}>
                         {content}
                       </ItemHoverPreview>
                     );

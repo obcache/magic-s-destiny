@@ -253,7 +253,7 @@ function applyEffects(state: GameState, side: Side, card: CardDefinition, newest
     }
 
     if (effect.type === 'gainCharge') {
-      current.charge = Math.min(maxCharge, current.charge + effect.amount);
+      current.charge += effect.amount;
       addLog(state, `${card.name} restores ${effect.amount} charge this turn.`);
     }
 
@@ -386,7 +386,7 @@ function beginTurn(state: GameState, side: Side) {
       addLog(state, `${current.name}'s modifier adds ${effect.amount} shield.`);
     }
     if (effect.type === 'beginTurnCharge') {
-      current.charge = Math.min(maxCharge, current.charge + effect.amount);
+      current.charge += effect.amount;
       addLog(state, `${current.name}'s modifier restores ${effect.amount} charge this turn.`);
     }
     if (effect.type === 'beginTurnHeal' && current.hp < startingHp) {

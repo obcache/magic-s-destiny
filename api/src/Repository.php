@@ -33,6 +33,11 @@ final class Repository
         }
         $this->migrateDeckStorage();
         try {
+            $this->migrateEntitlementStorage();
+        } catch (Throwable $error) {
+            error_log('Astral Rift entitlement schema migration warning: ' . $error->getMessage());
+        }
+        try {
             $this->seedQuests();
         } catch (Throwable $error) {
             error_log('Astral Rift quest seed migration warning: ' . $error->getMessage());
@@ -318,6 +323,7 @@ final class Repository
                 'pvp' => $this->skillRatingFromRow($progress, 'pvp'),
             ],
             'inventory' => $inventory,
+            'entitlements' => $this->serializeEntitlements($userId),
             'decks' => $this->serializeDecks($userId),
             'quests' => $quests,
             'settings' => [
@@ -597,28 +603,36 @@ final class Repository
         $finalShield = max(0, min(999, (int) ($input['finalShield'] ?? 0)));
         $result = $this->transaction(function () use ($userId, $matchId, $classId, $rounds, $won, $mode, $finalCoreHp, $finalShield): array {
             $existing = $this->fetchOne(
-                'SELECT reward_card_id, reward_quantity, rank_points FROM match_rewards WHERE user_id = ? AND match_id = ? FOR UPDATE',
+                'SELECT drop_awarded, drop_reason, reward_card_id, reward_quantity, rank_points FROM match_rewards WHERE user_id = ? AND match_id = ? FOR UPDATE',
                 [$userId, $matchId],
             );
             if ($existing) {
+                $existingCardId = is_string($existing['reward_card_id'] ?? null) && $existing['reward_card_id'] !== '' ? (string) $existing['reward_card_id'] : null;
                 return [
                     'duplicate' => true,
-                    'drop' => [
-                        'cardId' => $existing['reward_card_id'], 'quantity' => (int) $existing['reward_quantity'],
-                        'itemType' => $this->gameData->itemType((string) $existing['reward_card_id']),
-                        'rarity' => $this->gameData->rewardRarity((string) $existing['reward_card_id']),
+                    'dropAwarded' => (bool) ($existing['drop_awarded'] ?? $existingCardId !== null),
+                    'dropReason' => (string) ($existing['drop_reason'] ?? ($existingCardId === null ? 'none' : 'awarded')),
+                    'drop' => $existingCardId === null ? null : [
+                        'cardId' => $existingCardId, 'quantity' => (int) $existing['reward_quantity'],
+                        'itemType' => $this->gameData->itemType($existingCardId),
+                        'rarity' => $this->gameData->rewardRarity($existingCardId),
                     ],
                     'rankPoints' => (int) $existing['rank_points'], 'completedQuestIds' => [],
                 ];
             }
-            $drop = $this->chooseMatchDrop($classId);
+            $dropResult = $this->chooseMatchDrop($classId, $won);
+            $drop = $dropResult['drop'];
             $rankPoints = $won ? 30 : 12;
             $timestamp = self::nowIso();
             $this->execute(
                 'INSERT INTO match_rewards '
-                . '(id, user_id, match_id, class_id, won, rounds, reward_card_id, reward_quantity, rank_points, created_at) '
-                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [self::uuid(), $userId, $matchId, $classId, $won ? 1 : 0, $rounds, $drop['cardId'], $drop['quantity'], $rankPoints, $timestamp],
+                . '(id, user_id, match_id, class_id, won, rounds, drop_awarded, drop_reason, drop_roll, reward_card_id, reward_quantity, rank_points, created_at) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    self::uuid(), $userId, $matchId, $classId, $won ? 1 : 0, $rounds,
+                    $drop === null ? 0 : 1, $dropResult['reason'], $dropResult['roll'],
+                    $drop['cardId'] ?? null, $drop['quantity'] ?? 0, $rankPoints, $timestamp,
+                ],
             );
             $this->execute(
                 'UPDATE user_progress SET rank_points = rank_points + ?, matches_played = matches_played + 1, '
@@ -626,7 +640,9 @@ final class Repository
                 [$rankPoints, $won ? 1 : 0, $won ? 0 : 1, $userId],
             );
             $this->updateLeaderboardStats($userId, $classId, $rankPoints, $won, $mode);
-            $this->addInventory($userId, $drop['cardId'], $drop['quantity'], "match-drop:{$classId}:{$drop['rarity']}");
+            if ($drop !== null) {
+                $this->addInventory($userId, $drop['cardId'], $drop['quantity'], "match-drop:{$classId}:{$drop['rarity']}");
+            }
             $completedQuestIds = [];
             $previousQuestWasComplete = true;
             foreach ($this->fetchAll('SELECT id, metric, goal FROM quests ORDER BY sort_order, goal, name') as $quest) {
@@ -669,7 +685,14 @@ final class Repository
                     $completedQuestIds[] = $quest['id'];
                 }
             }
-            return ['duplicate' => false, 'drop' => $drop, 'rankPoints' => $rankPoints, 'completedQuestIds' => $completedQuestIds];
+            return [
+                'duplicate' => false,
+                'dropAwarded' => $drop !== null,
+                'dropReason' => $dropResult['reason'],
+                'drop' => $drop,
+                'rankPoints' => $rankPoints,
+                'completedQuestIds' => $completedQuestIds,
+            ];
         });
         $result['profile'] = $this->buildProfile($userId);
         return $result;
@@ -1236,13 +1259,31 @@ final class Repository
                 . "{$userIdColumn} NOT NULL, "
                 . 'match_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
                 . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, won TINYINT(1) NOT NULL, '
-                . 'rounds TINYINT UNSIGNED NOT NULL, reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
-                . 'reward_quantity INT UNSIGNED NOT NULL, rank_points INT UNSIGNED NOT NULL, created_at VARCHAR(32) NOT NULL, '
+                . "rounds TINYINT UNSIGNED NOT NULL, drop_awarded TINYINT(1) NOT NULL DEFAULT 1, "
+                . "drop_reason VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'awarded', drop_roll SMALLINT UNSIGNED NULL, "
+                . 'reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NULL, reward_quantity INT UNSIGNED NOT NULL DEFAULT 0, '
+                . 'rank_points INT UNSIGNED NOT NULL, created_at VARCHAR(32) NOT NULL, '
                 . 'UNIQUE KEY match_rewards_user_match_unique (user_id, match_id), '
                 . 'CONSTRAINT match_rewards_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE'
                 . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
             );
             $this->repairUserReference('match_rewards', 'match_rewards_user_fk');
+            $matchRewardColumns = [
+                'drop_awarded' => 'TINYINT(1) NOT NULL DEFAULT 1 AFTER rounds',
+                'drop_reason' => "VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'awarded' AFTER drop_awarded",
+                'drop_roll' => 'SMALLINT UNSIGNED NULL AFTER drop_reason',
+                'reward_quantity' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            ];
+            foreach ($matchRewardColumns as $column => $definition) {
+                if (!$this->columnExists('match_rewards', $column)) {
+                    $this->execute("ALTER TABLE match_rewards ADD {$column} {$definition}");
+                }
+            }
+            if ($this->columnExists('match_rewards', 'reward_card_id')) {
+                $this->execute('ALTER TABLE match_rewards MODIFY reward_card_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NULL');
+            }
+            $this->execute("UPDATE match_rewards SET drop_awarded = 1, drop_reason = 'awarded' WHERE reward_card_id IS NOT NULL");
+            $this->execute("UPDATE match_rewards SET drop_awarded = 0, drop_reason = 'none', reward_quantity = 0 WHERE reward_card_id IS NULL");
             if (!$this->indexExists('match_rewards', 'match_rewards_user_match_unique')) {
                 $this->execute('ALTER TABLE match_rewards ADD UNIQUE KEY match_rewards_user_match_unique (user_id, match_id)');
             }
@@ -1267,7 +1308,7 @@ final class Repository
         }
         try {
             $this->execute(
-                "INSERT INTO schema_meta (meta_key, meta_value) VALUES ('schema_version', '8') "
+                "INSERT INTO schema_meta (meta_key, meta_value) VALUES ('schema_version', '9') "
                 . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)',
             );
         } catch (Throwable $error) {
@@ -1512,6 +1553,82 @@ final class Repository
             . 'attempt_count SMALLINT UNSIGNED NOT NULL, window_started_at BIGINT UNSIGNED NOT NULL'
             . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         );
+    }
+
+    private function migrateEntitlementStorage(): void
+    {
+        $userIdColumn = $this->userIdColumnDefinition('user_id');
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS acquirable_assets ('
+            . 'asset_id VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, '
+            . 'asset_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . 'slug VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, name VARCHAR(120) NOT NULL, '
+            . 'class_id VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL, source_ref VARCHAR(160) CHARACTER SET ascii COLLATE ascii_bin NULL, '
+            . 'metadata_json JSON NULL, is_active TINYINT(1) NOT NULL DEFAULT 1, created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NOT NULL, '
+            . 'UNIQUE KEY acquirable_assets_type_slug_unique (asset_type, slug), '
+            . 'KEY acquirable_assets_type_idx (asset_type, is_active), KEY acquirable_assets_class_idx (class_id)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $assetColumns = [
+            'asset_type' => 'VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+            'slug' => 'VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+            'name' => "VARCHAR(120) NOT NULL DEFAULT ''",
+            'class_id' => 'VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL',
+            'source_ref' => 'VARCHAR(160) CHARACTER SET ascii COLLATE ascii_bin NULL',
+            'metadata_json' => 'JSON NULL',
+            'is_active' => 'TINYINT(1) NOT NULL DEFAULT 1',
+            'created_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+            'updated_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+        ];
+        foreach ($assetColumns as $column => $definition) {
+            if (!$this->columnExists('acquirable_assets', $column)) {
+                $this->execute("ALTER TABLE acquirable_assets ADD {$column} {$definition}");
+            }
+        }
+        if (!$this->indexExists('acquirable_assets', 'acquirable_assets_type_slug_unique')) {
+            $this->execute('ALTER TABLE acquirable_assets ADD UNIQUE KEY acquirable_assets_type_slug_unique (asset_type, slug)');
+        }
+        if (!$this->indexExists('acquirable_assets', 'acquirable_assets_type_idx')) {
+            $this->execute('ALTER TABLE acquirable_assets ADD KEY acquirable_assets_type_idx (asset_type, is_active)');
+        }
+        if (!$this->indexExists('acquirable_assets', 'acquirable_assets_class_idx')) {
+            $this->execute('ALTER TABLE acquirable_assets ADD KEY acquirable_assets_class_idx (class_id)');
+        }
+
+        $this->execute(
+            'CREATE TABLE IF NOT EXISTS user_entitlements ('
+            . "{$userIdColumn} NOT NULL, "
+            . 'asset_id VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, '
+            . "source VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'system', "
+            . 'granted_at VARCHAR(32) NOT NULL, expires_at VARCHAR(32) NULL, metadata_json JSON NULL, '
+            . 'PRIMARY KEY (user_id, asset_id), KEY user_entitlements_asset_idx (asset_id), KEY user_entitlements_expires_idx (expires_at), '
+            . 'CONSTRAINT user_entitlements_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, '
+            . 'CONSTRAINT user_entitlements_asset_fk FOREIGN KEY (asset_id) REFERENCES acquirable_assets(asset_id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->repairUserReference('user_entitlements', 'user_entitlements_user_fk');
+        $entitlementColumns = [
+            'asset_id' => 'VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+            'source' => "VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'system'",
+            'granted_at' => "VARCHAR(32) NOT NULL DEFAULT ''",
+            'expires_at' => 'VARCHAR(32) NULL',
+            'metadata_json' => 'JSON NULL',
+        ];
+        foreach ($entitlementColumns as $column => $definition) {
+            if (!$this->columnExists('user_entitlements', $column)) {
+                $this->execute("ALTER TABLE user_entitlements ADD {$column} {$definition}");
+            }
+        }
+        if (!$this->indexExists('user_entitlements', 'user_entitlements_asset_idx')) {
+            $this->execute('ALTER TABLE user_entitlements ADD KEY user_entitlements_asset_idx (asset_id)');
+        }
+        if (!$this->indexExists('user_entitlements', 'user_entitlements_expires_idx')) {
+            $this->execute('ALTER TABLE user_entitlements ADD KEY user_entitlements_expires_idx (expires_at)');
+        }
+        if (!$this->foreignKeyForColumnExists('user_entitlements', 'asset_id')) {
+            $this->execute('DELETE user_entitlements FROM user_entitlements LEFT JOIN acquirable_assets ON acquirable_assets.asset_id = user_entitlements.asset_id WHERE acquirable_assets.asset_id IS NULL');
+            $this->execute('ALTER TABLE user_entitlements ADD CONSTRAINT user_entitlements_asset_fk FOREIGN KEY (asset_id) REFERENCES acquirable_assets(asset_id) ON DELETE CASCADE');
+        }
     }
 
     private function migrateUserSettings(): void
@@ -1769,6 +1886,37 @@ final class Repository
         return $result;
     }
 
+    private function serializeEntitlements(string $userId): array
+    {
+        $this->migrateEntitlementStorage();
+        $rows = $this->fetchAll(
+            'SELECT acquirable_assets.asset_id, acquirable_assets.asset_type, acquirable_assets.slug, acquirable_assets.name, '
+            . 'acquirable_assets.class_id, acquirable_assets.source_ref, acquirable_assets.metadata_json AS asset_metadata_json, '
+            . 'user_entitlements.source, user_entitlements.granted_at, user_entitlements.expires_at, user_entitlements.metadata_json AS entitlement_metadata_json '
+            . 'FROM user_entitlements JOIN acquirable_assets ON acquirable_assets.asset_id = user_entitlements.asset_id '
+            . 'WHERE user_entitlements.user_id = ? AND acquirable_assets.is_active = 1 '
+            . 'AND (user_entitlements.expires_at IS NULL OR user_entitlements.expires_at = \'\' OR user_entitlements.expires_at > ?) '
+            . 'ORDER BY acquirable_assets.asset_type, acquirable_assets.name',
+            [$userId, self::nowIso()],
+        );
+        return array_map(static function (array $row): array {
+            $metadata = self::decodeJson($row['asset_metadata_json'] ?? '[]');
+            $entitlementMetadata = self::decodeJson($row['entitlement_metadata_json'] ?? '[]');
+            return [
+                'assetId' => (string) $row['asset_id'],
+                'assetType' => (string) $row['asset_type'],
+                'slug' => (string) $row['slug'],
+                'name' => (string) $row['name'],
+                'classId' => $row['class_id'] === null || $row['class_id'] === '' ? null : (string) $row['class_id'],
+                'sourceRef' => $row['source_ref'] === null || $row['source_ref'] === '' ? null : (string) $row['source_ref'],
+                'source' => (string) $row['source'],
+                'grantedAt' => (string) $row['granted_at'],
+                'expiresAt' => $row['expires_at'] === null || $row['expires_at'] === '' ? null : (string) $row['expires_at'],
+                'metadata' => array_merge(is_array($metadata) ? $metadata : [], is_array($entitlementMetadata) ? $entitlementMetadata : []),
+            ];
+        }, $rows);
+    }
+
     private function normalizeDeckCardIds(string $classId, array $cardIds): array
     {
         $defaultDeck = GameData::DEFAULT_DECKS[$classId];
@@ -1977,10 +2125,18 @@ final class Repository
         ];
     }
 
-    private function chooseMatchDrop(string $classId): array
+    private function chooseMatchDrop(string $classId, bool $won): array
     {
-        $roll = random_int(0, 999);
-        $rarity = $roll < 700 ? 'rare' : ($roll < 950 ? 'legendary' : 'exotic');
+        $awardRoll = random_int(1, 100);
+        $awardThreshold = $won ? 33 : 10;
+        if ($awardRoll > $awardThreshold) {
+            return ['drop' => null, 'reason' => 'none', 'roll' => $awardRoll];
+        }
+
+        $rarityRoll = random_int(0, 999);
+        $rarity = $won
+            ? ($rarityRoll < 700 ? 'rare' : ($rarityRoll < 950 ? 'legendary' : 'exotic'))
+            : ($rarityRoll < 900 ? 'rare' : ($rarityRoll < 990 ? 'legendary' : 'exotic'));
         $all = random_int(0, 99) < 22
             ? $this->gameData->modifiersForClass($classId)
             : $this->gameData->rewardCardsForClass($classId);
@@ -1993,8 +2149,12 @@ final class Repository
         }
         $card = $pool[random_int(0, count($pool) - 1)];
         return [
-            'cardId' => $card['id'], 'itemType' => $this->gameData->itemType((string) $card['id']), 'rarity' => $card['rarity'],
-            'quantity' => $card['rarity'] === 'rare' && random_int(0, 99) < 15 ? 2 : 1,
+            'drop' => [
+                'cardId' => $card['id'], 'itemType' => $this->gameData->itemType((string) $card['id']), 'rarity' => $card['rarity'],
+                'quantity' => $card['rarity'] === 'rare' && random_int(0, 99) < 15 ? 2 : 1,
+            ],
+            'reason' => 'awarded',
+            'roll' => $awardRoll,
         ];
     }
 

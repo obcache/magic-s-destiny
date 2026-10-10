@@ -123,6 +123,13 @@ assert(redrawn.player.hand.length === 7, 'Redraw card did not refill the hand to
 assert(!redrawn.player.hand.some((card) => card.instanceId === 'burn-1' || card.instanceId === 'burn-2'), 'Redraw card retained burned hand cards.');
 assert(redrawn.player.charge === 6, 'Redraw card did not spend its charge cost.');
 
+const overchargeState = createGame('corsair', 'broodmind', 'Player', 'Enemy', ['slipstream-feint']);
+overchargeState.player.maxCharge = 8;
+overchargeState.player.charge = 9;
+overchargeState.player.hand = [{ instanceId: 'slipstream', cardId: 'slipstream-feint' }];
+const overcharged = playCard(overchargeState, 'slipstream');
+assert(overcharged.player.charge === 9, 'Charge-gain effects should not clamp temporary overcharge to max charge.');
+
 const replacementState = createGame('corsair', 'broodmind', 'Player', 'Enemy', ['blade-comet']);
 replacementState.player.charge = 8;
 replacementState.player.hand = [{ instanceId: 'blade', cardId: 'blade-comet' }];
@@ -153,6 +160,7 @@ console.log(
       starbloomHpAfterRegen: regenerated.player.hp,
       cardKinds: [...new Set(cards.map((card) => card.kind))],
       redrawnHandSize: redrawn.player.hand.length,
+      overchargedCharge: overcharged.player.charge,
       replacementBoardSize: replaced.player.board.length,
     },
     null,

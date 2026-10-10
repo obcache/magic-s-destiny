@@ -506,7 +506,7 @@ export default function App() {
   const [secondChancePenalty, setSecondChancePenalty] = useState(0);
   const [cookieConsent, setCookieConsent] = useState(() => {
     try {
-      return window.localStorage.getItem(cookieConsentKey) === 'accepted';
+      return ['accepted', 'declined'].includes(window.localStorage.getItem(cookieConsentKey) ?? '');
     } catch {
       return false;
     }
@@ -723,6 +723,14 @@ export default function App() {
   }, [pvpSession?.matchId, pvpSession?.playerId]);
 
   useEffect(() => {
+    if (queueStatus !== 'queued' || pvpSession) return;
+    const timer = window.setTimeout(() => {
+      void joinQueue(selectedClass);
+    }, game ? 60000 : 12000);
+    return () => window.clearTimeout(timer);
+  }, [game, pvpSession, queueStatus, selectedClass]);
+
+  useEffect(() => {
     if (!pvpSession || pvpSession.status === 'complete' || pvpSession.status === 'forfeit' || pvpSession.status === 'timeout') return;
     const leavePath = `/matches/${pvpSession.matchId}/players/${pvpSession.playerId}/leave`;
     const handlePageLeave = () => {
@@ -759,9 +767,19 @@ export default function App() {
         finalShield: game.player.shield,
       })
       .then((reward) => {
+        const questDetail = reward.completedQuestIds.length > 0 ? ` ${reward.completedQuestIds.length} quest ready to claim.` : '';
+        if (!reward.drop) {
+          setRewardNotice({
+            title: reward.dropAwarded ? 'Drop unavailable' : 'No drop recovered',
+            detail: `+${reward.rankPoints} rank points. No recoverable item surfaced from this engagement.${questDetail}`,
+            questClassId: reward.completedQuestIds.length > 0 ? game.player.classId : undefined,
+            source: 'PvE match',
+          });
+          return;
+        }
+
         const item = cardById[reward.drop.cardId] ?? modifierById[reward.drop.cardId];
         const itemName = item?.name ?? reward.drop.cardId;
-        const questDetail = reward.completedQuestIds.length > 0 ? ` ${reward.completedQuestIds.length} quest ready to claim.` : '';
         setRewardNotice({
           title: `${reward.drop.rarity} ${reward.drop.itemType === 'modifier' ? 'passive' : 'drop'}: ${itemName} x${reward.drop.quantity}`,
           detail: `+${reward.rankPoints} rank points. Open inventory to review it.${questDetail}`,
@@ -801,10 +819,14 @@ export default function App() {
 
   function startPractice(playerClass = selectedClass, opponentClass = enemyClass, opponentName = 'Parallax Echo', openingHandSize = currentOpeningHandSize()) {
     setPvpSession(null);
-    setQueueStatus('idle');
     setSelectedClass(playerClass);
     const pveRating = account.profile?.skill?.pve?.rating ?? 1000;
-    setQueueMessage(`PvE battle launched. PvE skill ${pveRating} shapes rival deck pressure.`);
+    if (queueStatus !== 'queued') {
+      setQueueStatus('idle');
+      setQueueMessage(`PvE battle launched. PvE skill ${pveRating} shapes rival deck pressure.`);
+    } else {
+      setQueueMessage(`Queued for PvP as ${classById[playerClass].name}. PvE battle launched while matchmaking continues.`);
+    }
     setRewardNotice(null);
     setScreenState('launch');
     setGame(
@@ -849,13 +871,13 @@ export default function App() {
     if (nextChoice !== 'random') setEnemyClass(nextChoice);
   }
 
-  async function joinQueue() {
+  async function joinQueue(classOverride = selectedClass) {
     setQueueStatus('searching');
     setQueueMessage('Checking the MySQL queue for a waiting pilot...');
     try {
       const result = await apiRequest<MatchmakingResult>('/matchmaking/join', {
         method: 'POST',
-        body: JSON.stringify({ playerId: account.profile?.user.id ?? playerId, playerName: activePilotName, classId: selectedClass }),
+        body: JSON.stringify({ playerId: account.profile?.user.id ?? playerId, playerName: activePilotName, classId: classOverride }),
       });
       if (result.status === 'matched' && result.match) {
         handleReservedMatch(result.match);
@@ -930,26 +952,27 @@ export default function App() {
   }
 
   if (screen === 'lore' && !game) {
-    return <LoreBookScreen onBack={() => setScreen('launch')} />;
+    return <LoreBookScreen onBack={() => setScreen('launch')} queueStatus={queueStatus} queueMessage={queueMessage} />;
   }
 
   if (screen === 'codex' && !game) {
-    return <CardCodexScreen onBack={() => setScreen('launch')} />;
+    return <CardCodexScreen onBack={() => setScreen('launch')} queueStatus={queueStatus} queueMessage={queueMessage} />;
   }
 
   if (screen === 'leaderboards' && !game) {
-    return <PublicLeaderboardsScreen onBack={() => setScreen('launch')} />;
+    return <PublicLeaderboardsScreen onBack={() => setScreen('launch')} queueStatus={queueStatus} queueMessage={queueMessage} />;
   }
 
   return (
     <main className="app-shell" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
-      <AccountExperience account={account} guestAvatar={defaultGuestAvatar} destination={profileDestination} onPracticeClass={startPracticeAsClass} />
+      <AccountExperience account={account} guestAvatar={defaultGuestAvatar} destination={profileDestination} onPracticeClass={startPracticeAsClass} onQueueClass={(classId) => void joinQueue(classId)} />
       {!game ? (
         <section
           className={`setup-screen launch-screen ${isSignedIn ? 'pilot-home' : 'guest-home'}`}
           aria-label="Vector Parallax launch"
           style={{ '--launch-art': `url(${brandAssets.launch})` } as React.CSSProperties}
         >
+          <QueueStatusBadge status={queueStatus} message={queueMessage} />
           <nav className="launch-nav" aria-label="Launch navigation">
             <button type="button" className="link-action" onClick={() => setScreen('landing')}>
               Intro
@@ -1086,7 +1109,7 @@ export default function App() {
                   <strong>{queueMessage}</strong>
                 </div>
                 <div className="action-row">
-                  <button className="secondary-action launch-cta" type="button" onClick={joinQueue} disabled={queueStatus === 'searching'}>
+                  <button className="secondary-action launch-cta" type="button" onClick={() => void joinQueue()} disabled={queueStatus === 'searching'}>
                     {queueStatus === 'queued' ? 'Check Queue' : 'Find Match'}
                   </button>
                   {queueStatus === 'queued' ? (
@@ -1100,9 +1123,9 @@ export default function App() {
           </section>
           {!cookieConsent ? (
             <CookieConsentNotice
-              onAccept={() => {
+              onChoose={(choice) => {
                 try {
-                  window.localStorage.setItem(cookieConsentKey, 'accepted');
+                  window.localStorage.setItem(cookieConsentKey, choice);
                 } catch {
                   // Still dismiss for this session if storage is unavailable.
                 }
@@ -1159,20 +1182,25 @@ export default function App() {
             startPractice(selectedClass, nextOpponent, opponentChoice === 'random' ? 'Randomized Parallax Echo' : 'Parallax Echo');
           }}
           rewardNotice={rewardNotice}
-          onOpenDeckBuilder={(classId, itemId) => setProfileDestination({ key: Date.now(), tab: 'decks', classId, itemId })}
+          onOpenDeckBuilder={(classId, itemId) => {
+            setRewardNotice(null);
+            setProfileDestination({ key: Date.now(), tab: 'decks', classId, itemId });
+          }}
           enemyActionSteps={enemyActionSteps}
           pvpClockRemainingMs={pvpClockRemainingMs}
           instructionPreferenceKey={`${gameplayTipsPreferencePrefix}:${account.profile?.user.id ?? 'guest'}`}
           helpMode={userSettings.helpMode}
           canRecast={!pvpSession}
           recastPenalty={secondChancePenalty}
+          queueStatus={queueStatus}
+          queueMessage={queueMessage}
         />
       )}
     </main>
   );
 }
 
-function CookieConsentNotice({ onAccept }: { onAccept: () => void }) {
+function CookieConsentNotice({ onChoose }: { onChoose: (choice: 'accepted' | 'declined') => void }) {
   return (
     <aside className="cookie-consent-card" role="status" aria-label="Cookie notice">
       <div>
@@ -1180,7 +1208,20 @@ function CookieConsentNotice({ onAccept }: { onAccept: () => void }) {
         <strong>Allow cookies and local storage?</strong>
         <span>Vector Parallax uses them for sign-in sessions, guest preferences, matchmaking state, and interface settings. The game may not work properly if they are blocked.</span>
       </div>
-      <button className="primary-action" type="button" onClick={onAccept}>Allow</button>
+      <div className="cookie-consent-actions">
+        <button className="secondary-action" type="button" onClick={() => onChoose('declined')}>Decline</button>
+        <button className="primary-action" type="button" onClick={() => onChoose('accepted')}>Allow</button>
+      </div>
+    </aside>
+  );
+}
+
+function QueueStatusBadge({ status, message }: { status: QueueStatus; message: string }) {
+  if (status !== 'queued') return null;
+  return (
+    <aside className="global-queue-badge" role="status" aria-live="polite">
+      <span>In PvP queue</span>
+      <strong>{message}</strong>
     </aside>
   );
 }
@@ -1195,8 +1236,12 @@ function ArchiveBackButton({ onBack, label = 'Back to launch' }: { onBack: () =>
 
 function CardCodexScreen({
   onBack,
+  queueStatus,
+  queueMessage,
 }: {
   onBack: () => void;
+  queueStatus: QueueStatus;
+  queueMessage: string;
 }) {
   const [classFilter, setClassFilter] = useState<ClassId | 'all'>('all');
   const [rarityFilter, setRarityFilter] = useState<CardDefinition['rarity'] | 'all'>('all');
@@ -1210,6 +1255,7 @@ function CardCodexScreen({
   return (
     <main className="app-shell codex-page" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
       <ArchiveBackButton onBack={onBack} />
+      <QueueStatusBadge status={queueStatus} message={queueMessage} />
       <section className="codex-shell">
         <header className="section-heading">
           <div><p className="eyebrow">Pattern archive</p><h1>Card Codex</h1></div>
@@ -1222,7 +1268,7 @@ function CardCodexScreen({
           </select>
           <select value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value as CardDefinition['rarity'] | 'all')} aria-label="Filter card rarity">
             <option value="all">All rarities</option>
-            <option value="standard">Standard Issue</option>
+            <option value="standard">Common</option>
             <option value="rare">Rare</option>
             <option value="legendary">Legendary</option>
             <option value="exotic">Exotic</option>
@@ -1243,8 +1289,12 @@ function CardCodexScreen({
 
 function PublicLeaderboardsScreen({
   onBack,
+  queueStatus,
+  queueMessage,
 }: {
   onBack: () => void;
+  queueStatus: QueueStatus;
+  queueMessage: string;
 }) {
   const [metric, setMetric] = useState<LeaderboardResponse['metric']>('xp');
   const [classId, setClassId] = useState<ClassId | 'global'>('global');
@@ -1269,6 +1319,7 @@ function PublicLeaderboardsScreen({
   return (
     <main className="app-shell leaderboard-page" style={{ '--arena-art': `url(${arenaArt})` } as React.CSSProperties}>
       <ArchiveBackButton onBack={onBack} />
+      <QueueStatusBadge status={queueStatus} message={queueMessage} />
       <section className="public-leaderboard-shell">
         <header className="section-heading">
           <div><p className="eyebrow">Command standings</p><h1>Leaderboards</h1></div>
@@ -1543,10 +1594,11 @@ function LandingExperience({ onLaunch }: { onLaunch: () => void }) {
   );
 }
 
-function LoreBookScreen({ onBack }: { onBack: () => void }) {
+function LoreBookScreen({ onBack, queueStatus, queueMessage }: { onBack: () => void; queueStatus: QueueStatus; queueMessage: string }) {
   return (
     <main className="lore-page" style={{ '--lore-page-art': `url(${loreArt.vast})` } as React.CSSProperties}>
       <ArchiveBackButton onBack={onBack} />
+      <QueueStatusBadge status={queueStatus} message={queueMessage} />
       <header className="lore-hero">
         <img className="brand-logo" src={brandAssets.logo} alt="" />
         <p className="eyebrow">Vast Codex</p>
@@ -1598,6 +1650,8 @@ interface GameBoardProps {
   helpMode: boolean;
   canRecast: boolean;
   recastPenalty: number;
+  queueStatus: QueueStatus;
+  queueMessage: string;
 }
 
 function GameBoard({
@@ -1619,10 +1673,13 @@ function GameBoard({
   helpMode,
   canRecast,
   recastPenalty,
+  queueStatus,
+  queueMessage,
 }: GameBoardProps) {
   const [replacementCardId, setReplacementCardId] = useState<string | null>(null);
   const [hoveredBattleCardId, setHoveredBattleCardId] = useState<string | null>(null);
   const [selectedHandCardId, setSelectedHandCardId] = useState<string | null>(null);
+  const [summaryDismissed, setSummaryDismissed] = useState(false);
   const [instructionsHidden, setInstructionsHidden] = useState(() => {
     const stored = localStorage.getItem(instructionPreferenceKey);
     return stored === null ? !helpMode : stored === 'true';
@@ -1637,6 +1694,11 @@ function GameBoard({
   const hoveredBattleCard = hoveredBattleCardId ? cardById[hoveredBattleCardId] : null;
   const rewardItem = rewardNotice?.itemId ? cardById[rewardNotice.itemId] ?? modifierById[rewardNotice.itemId] : null;
   const pvpClockSeconds = pvpClockRemainingMs === null ? null : Math.max(0, Math.ceil(pvpClockRemainingMs / 1000));
+  const showMatchSummary = Boolean(game.winner && !summaryDismissed);
+
+  useEffect(() => {
+    setSummaryDismissed(false);
+  }, [game.id]);
 
   useEffect(() => {
     if (!replacementCardId) return;
@@ -1699,6 +1761,12 @@ function GameBoard({
         <GameplaySoundtrack game={game} />
       </div>
       <div className="battle-control-rail right">
+        {queueStatus === 'queued' ? (
+          <div className="combat-queue-badge" role="status" aria-live="polite">
+            <span>pvp queue</span>
+            <strong>{queueMessage}</strong>
+          </div>
+        ) : null}
         {pvpClockSeconds !== null ? (
           <div className={`turn-clock ${pvpClockSeconds <= 15 ? 'urgent' : ''}`} role="status" aria-live="polite">
             <span>Action clock</span>
@@ -1850,7 +1918,7 @@ function GameBoard({
           ))}
         </div>
       </footer>
-      {game.winner ? (
+      {showMatchSummary ? (
         <div className="play-again-popover" role="status" aria-live="polite">
           <p className="eyebrow">Match complete</p>
           <strong>{game.winner === 'player' ? 'Victory secured' : 'Parallax echo prevailed'}</strong>
@@ -1873,7 +1941,10 @@ function GameBoard({
               <button
                 type="button"
                 className="primary-action deck-action"
-                onClick={() => onOpenDeckBuilder(rewardNotice.inventoryClassId!, rewardNotice.itemId)}
+                onClick={() => {
+                  setSummaryDismissed(true);
+                  onOpenDeckBuilder(rewardNotice.inventoryClassId!, rewardNotice.itemId);
+                }}
               >
                 Deck
               </button>
@@ -2207,7 +2278,7 @@ function HandCardView({
         aria-label={`${boardFull ? 'Choose replacement for' : 'Play'} ${card.kind === 'unit' ? 'unit' : 'ability'} ${card.name}`}
       >
         <span className={`card-kind ${card.kind}`}>{card.kind === 'unit' ? 'Unit' : 'Ability'}</span>
-        {card.rarity !== 'standard' ? <span className={`card-rarity ${card.rarity}`}>{card.rarity}</span> : null}
+        <span className={`card-rarity ${card.rarity}`}>{card.rarity === 'standard' ? 'common' : card.rarity}</span>
         <span className="card-cost">{card.cost}</span>
         <img src={card.art} alt="" />
         <span className="card-title">{card.name}</span>

@@ -282,7 +282,7 @@ final class GameRules
                     $this->addLog($state, "{$card['name']} suspends {$opponent['board'][$targetIndex]['name']}.");
                 }
             } elseif ($type === 'gainCharge') {
-                $current['charge'] = min(self::MAX_CHARGE, (int) $current['charge'] + (int) $effect['amount']);
+                $current['charge'] = (int) $current['charge'] + (int) $effect['amount'];
                 $this->addLog($state, "{$card['name']} restores {$effect['amount']} charge this turn.");
             } elseif ($type === 'redrawHand') {
                 $discarded = count($current['hand']);
